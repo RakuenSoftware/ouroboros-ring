@@ -5,5 +5,5 @@ includedir=${prefix}/@CMAKE_INSTALL_INCLUDEDIR@
 Name: ouroboros-audit
 Description: Tamper-evident SQLite WORM audit store and hash-chain primitives
 Version: @PROJECT_VERSION@
-Libs: -L${libdir} -louroboros-audit -lsqlite3 -lcrypto -lpthread
+Libs: -L${libdir} -louroboros-audit -lsqlite3 -lpthread
 Cflags: -I${includedir}
