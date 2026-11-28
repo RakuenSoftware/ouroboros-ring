@@ -106,7 +106,12 @@ endif()
 
 # --- Codec (portable) ---------------------------------------------------------
 if(OURO_BUILD_CODEC)
-    add_library(ouroboros-codec STATIC src/codec/base64.c)
+    add_library(ouroboros-codec STATIC
+        src/codec/base64.c
+        src/codec/diff.c
+        src/codec/dstr.c
+        src/codec/sha256.c
+        src/codec/sse.c)
     set_target_properties(ouroboros-codec PROPERTIES POSITION_INDEPENDENT_CODE ON)
     target_compile_features(ouroboros-codec PUBLIC c_std_11)
     target_compile_options(ouroboros-codec PRIVATE ${OURO_WARNINGS})
@@ -233,6 +238,12 @@ if(BUILD_TESTING)
         target_compile_options(test_codec_base64 PRIVATE ${OURO_WARNINGS} ${OURO_TEST_FLAGS})
         target_link_libraries(test_codec_base64 PRIVATE ouroboros-codec)
         add_test(NAME codec_base64 COMMAND test_codec_base64)
+
+        add_executable(test_codec_utils tests/test_codec_utils.c)
+        target_compile_features(test_codec_utils PRIVATE c_std_11)
+        target_compile_options(test_codec_utils PRIVATE ${OURO_WARNINGS} ${OURO_TEST_FLAGS})
+        target_link_libraries(test_codec_utils PRIVATE ouroboros-codec)
+        add_test(NAME codec_utils COMMAND test_codec_utils)
     endif()
 
     if(OURO_BUILD_CONNECTION)
