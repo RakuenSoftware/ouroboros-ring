@@ -5,6 +5,23 @@ and `go/v<VERSION>`, and the pull requests named here carry the full evidence.
 Within 0.x a minor release may break consumers
 ([versions and releases](docs/versions-and-releases.md)).
 
+## 0.5.0 (2026-11-28)
+
+Adds the portable C11 `ouroboros-codec` and `ouroboros-connection` libraries
+alongside the Linux shared-memory ring (#20). The ring wire, layout and
+contract versions and the `ouroboros-ring` / `ouroboros-ring-client` C ABIs are
+unchanged.
+
+- **Added, C.** `ouroboros-codec` (strict/compat Base64) and
+  `ouroboros-connection` (portable TCP/DNS, monotonic deadline/cancellation
+  control, HTTP/1, Bearer auth, OpenSSL and native TLS/mTLS backends for Linux,
+  macOS and Windows), exported as `ouroboros::ouroboros-codec` and
+  `ouroboros::ouroboros-connection` with `ouroboros-codec.pc` and
+  `ouroboros-connection.pc`.
+- **Portable builds.** `OURO_BUILD_RING` defaults to `ON` on Linux and `OFF` on
+  macOS/Windows so cross-platform consumers can build codec and connection from
+  the same release.
+
 ## 0.4.1 (2026-11-21)
 
 A Rust runtime fix (#18) and a new license (#17). The wire, layout and
