@@ -187,9 +187,7 @@ if(OURO_BUILD_AUDIT)
         message(FATAL_ERROR "ouroboros-audit uses Linux FS_IMMUTABLE_FL and getrandom; this platform is not supported")
     endif()
     find_package(Threads REQUIRED)
-    find_package(OpenSSL REQUIRED)
     find_package(SQLite3 REQUIRED)
-    set(OURO_CONFIG_NEEDS_OPENSSL ON)
     set(OURO_CONFIG_NEEDS_SQLITE3 ON)
 
     add_library(ouroboros-audit STATIC
@@ -201,7 +199,7 @@ if(OURO_BUILD_AUDIT)
     target_include_directories(ouroboros-audit
         PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
                $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
-    target_link_libraries(ouroboros-audit PUBLIC SQLite::SQLite3 OpenSSL::Crypto Threads::Threads)
+    target_link_libraries(ouroboros-audit PUBLIC SQLite::SQLite3 Threads::Threads)
 
     list(APPEND OURO_EXPORT_TARGETS ouroboros-audit)
     list(APPEND OURO_PC_FILES ouroboros-audit)
