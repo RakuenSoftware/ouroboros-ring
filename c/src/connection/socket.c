@@ -49,7 +49,7 @@ int ouro_connect_slice_ms(int remaining_ms, int candidates, int attempted)
 
 /* Resolution is not connection, and the connect budget must not pay for it.
  *
- * ouro_control_init_timeout(&control, AGENT_HTTP_CONNECT_TIMEOUT_MS) is
+ * ouro_io_control_init_timeout(&control, AGENT_HTTP_CONNECT_TIMEOUT_MS) is
  * built by the caller BEFORE this function runs, and the same control bounds the
  * address loop below. On a host whose first nameserver does not answer for a
  * name, getaddrinfo costs ~5s falling back to the second -- the whole 5s connect
@@ -65,8 +65,8 @@ int ouro_connect_slice_ms(int remaining_ms, int candidates, int attempted)
  * caller's own control object is never mutated -- the extension lives in a local
  * copy handed to the address walk -- and a caller that asked for no deadline
  * still gets none. */
-static void connect_budget_excluding_resolution(ouro_control_t *out,
-                                                const ouro_control_t *control,
+static void connect_budget_excluding_resolution(ouro_io_control_t *out,
+                                                const ouro_io_control_t *control,
                                                 int64_t resolve_started_ns)
 {
    *out = *control;
@@ -117,9 +117,9 @@ int ouro_socket_connect(const char *host, const char *port, int timeout_ms)
    if (timeout_ms <= 0)
       timeout_ms = 10000;
 
-   ouro_control_t control;
+   ouro_io_control_t control;
    int connected = -1;
-   if (ouro_control_init_timeout(&control, timeout_ms, 0, NULL, NULL) != OURO_OK ||
+   if (ouro_io_control_init_timeout(&control, timeout_ms, 0, NULL, NULL) != OURO_OK ||
        ouro_socket_connect_controlled(host, port, 0, &control, &connected) != OURO_OK)
       return -1;
    return connected;
@@ -127,7 +127,7 @@ int ouro_socket_connect(const char *host, const char *port, int timeout_ms)
 
 ouro_result_t ouro_socket_connect_controlled(const char *host, const char *port,
                                                          unsigned flags,
-                                                         const ouro_control_t *control,
+                                                         const ouro_io_control_t *control,
                                                          int *out_fd)
 {
    if (out_fd)
@@ -156,7 +156,7 @@ ouro_result_t ouro_socket_connect_controlled(const char *host, const char *port,
       return OURO_IO_ERROR;
    }
    /* Same as the POSIX path: the lookup must not spend the connect budget. */
-   ouro_control_t dialling;
+   ouro_io_control_t dialling;
    connect_budget_excluding_resolution(&dialling, control, resolve_started_ns);
    control = &dialling;
 
@@ -181,7 +181,7 @@ ouro_result_t ouro_socket_connect_controlled(const char *host, const char *port,
    int attempted = 0;
    for (struct addrinfo *address = addresses; address; address = address->ai_next, attempted++)
    {
-      result = ouro_control_check(control);
+      result = ouro_io_control_check(control);
       if (result != OURO_OK)
          break;
 
@@ -189,12 +189,12 @@ ouro_result_t ouro_socket_connect_controlled(const char *host, const char *port,
          slice of the deadline. An unbounded caller (deadline_ns == 0) stays
          unbounded per address: a caller that asked for no timeout must not be
          given one here. */
-      ouro_control_t attempt = *control;
-      int remaining = ouro_control_remaining_ms(control);
+      ouro_io_control_t attempt = *control;
+      int remaining = ouro_io_control_remaining_ms(control);
       if (remaining > 0)
       {
          int slice = ouro_connect_slice_ms(remaining, candidates, attempted);
-         if (ouro_control_init_timeout(&attempt, slice, control->cancel_poll_ms,
+         if (ouro_io_control_init_timeout(&attempt, slice, control->cancel_poll_ms,
                                              control->cancelled,
                                              control->cancel_context) != OURO_OK)
             attempt = *control;
@@ -233,7 +233,7 @@ ouro_result_t ouro_socket_connect_controlled(const char *host, const char *port,
                continue;
             }
          }
-         result = ouro_control_check(control);
+         result = ouro_io_control_check(control);
          if (result == OURO_OK)
          {
             connected = candidate;
@@ -290,7 +290,7 @@ int ouro_socket_write_all(int fd, const void *buffer, size_t length)
 
 ouro_result_t ouro_socket_write_all_controlled(int fd, const void *buffer,
                                                            size_t length,
-                                                           const ouro_control_t *control,
+                                                           const ouro_io_control_t *control,
                                                            size_t *bytes_written)
 {
    if (bytes_written)
@@ -301,7 +301,7 @@ ouro_result_t ouro_socket_write_all_controlled(int fd, const void *buffer,
    const char *bytes = buffer;
    while (*bytes_written < length)
    {
-      ouro_result_t checked = ouro_control_check(control);
+      ouro_result_t checked = ouro_io_control_check(control);
       if (checked != OURO_OK)
          return checked;
       int chunk = length - *bytes_written > INT_MAX ? INT_MAX : (int)(length - *bytes_written);
@@ -323,7 +323,7 @@ ouro_result_t ouro_socket_write_all_controlled(int fd, const void *buffer,
       }
       return OURO_IO_ERROR;
    }
-   return ouro_control_check(control);
+   return ouro_io_control_check(control);
 }
 
 long ouro_socket_read(int fd, void *buffer, size_t length)
@@ -334,7 +334,7 @@ long ouro_socket_read(int fd, void *buffer, size_t length)
 }
 
 ouro_result_t ouro_socket_read_controlled(int fd, void *buffer, size_t length,
-                                                      const ouro_control_t *control,
+                                                      const ouro_io_control_t *control,
                                                       size_t *bytes_read)
 {
    if (bytes_read)
@@ -344,7 +344,7 @@ ouro_result_t ouro_socket_read_controlled(int fd, void *buffer, size_t length,
    SOCKET socket_fd = (SOCKET)(intptr_t)fd;
    for (;;)
    {
-      ouro_result_t checked = ouro_control_check(control);
+      ouro_result_t checked = ouro_io_control_check(control);
       if (checked != OURO_OK)
          return checked;
       int capacity = length > INT_MAX ? INT_MAX : (int)length;
@@ -352,7 +352,7 @@ ouro_result_t ouro_socket_read_controlled(int fd, void *buffer, size_t length,
       if (received > 0)
       {
          *bytes_read = (size_t)received;
-         return ouro_control_check(control);
+         return ouro_io_control_check(control);
       }
       if (received == 0)
          return OURO_EOF;
@@ -409,9 +409,9 @@ int ouro_socket_connect(const char *host, const char *port, int timeout_ms)
    if (timeout_ms <= 0)
       timeout_ms = 10000;
 
-   ouro_control_t control;
+   ouro_io_control_t control;
    int connected = -1;
-   if (ouro_control_init_timeout(&control, timeout_ms, 0, NULL, NULL) != OURO_OK ||
+   if (ouro_io_control_init_timeout(&control, timeout_ms, 0, NULL, NULL) != OURO_OK ||
        ouro_socket_connect_controlled(host, port, 0, &control, &connected) != OURO_OK)
       return -1;
    return connected;
@@ -419,7 +419,7 @@ int ouro_socket_connect(const char *host, const char *port, int timeout_ms)
 
 ouro_result_t ouro_socket_connect_addresses(const struct addrinfo *addresses,
                                                         unsigned flags,
-                                                        const ouro_control_t *control,
+                                                        const ouro_io_control_t *control,
                                                         int *out_fd)
 {
    if (out_fd)
@@ -440,16 +440,16 @@ ouro_result_t ouro_socket_connect_addresses(const struct addrinfo *addresses,
    for (const struct addrinfo *address = addresses; address;
         address = address->ai_next, attempted++)
    {
-      result = ouro_control_check(control);
+      result = ouro_io_control_check(control);
       if (result != OURO_OK)
          return result;
 
-      ouro_control_t attempt = *control;
-      int remaining = ouro_control_remaining_ms(control);
+      ouro_io_control_t attempt = *control;
+      int remaining = ouro_io_control_remaining_ms(control);
       if (remaining > 0)
       {
          int slice = ouro_connect_slice_ms(remaining, candidates, attempted);
-         if (ouro_control_init_timeout(&attempt, slice, control->cancel_poll_ms,
+         if (ouro_io_control_init_timeout(&attempt, slice, control->cancel_poll_ms,
                                              control->cancelled,
                                              control->cancel_context) != OURO_OK)
             attempt = *control;
@@ -485,7 +485,7 @@ ouro_result_t ouro_socket_connect_addresses(const struct addrinfo *addresses,
       {
          int one = 1;
          (void)setsockopt(candidate, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
-         result = ouro_control_check(control);
+         result = ouro_io_control_check(control);
          if (result == OURO_OK)
          {
             *out_fd = candidate;
@@ -505,7 +505,7 @@ ouro_result_t ouro_socket_connect_addresses(const struct addrinfo *addresses,
 
 ouro_result_t ouro_socket_connect_controlled(const char *host, const char *port,
                                                          unsigned flags,
-                                                         const ouro_control_t *control,
+                                                         const ouro_io_control_t *control,
                                                          int *out_fd)
 {
    if (out_fd)
@@ -522,7 +522,7 @@ ouro_result_t ouro_socket_connect_controlled(const char *host, const char *port,
    int64_t resolve_started_ns = ouro_now_ns();
    if (getaddrinfo(host, port, &hints, &addresses) != 0 || !addresses)
       return OURO_IO_ERROR;
-   ouro_control_t dialling;
+   ouro_io_control_t dialling;
    connect_budget_excluding_resolution(&dialling, control, resolve_started_ns);
    ouro_result_t result =
        ouro_socket_connect_addresses(addresses, flags, &dialling, out_fd);
@@ -562,7 +562,7 @@ int ouro_socket_write_all(int fd, const void *buffer, size_t length)
 
 ouro_result_t ouro_socket_write_all_controlled(int fd, const void *buffer,
                                                            size_t length,
-                                                           const ouro_control_t *control,
+                                                           const ouro_io_control_t *control,
                                                            size_t *bytes_written)
 {
    if (bytes_written)
@@ -572,7 +572,7 @@ ouro_result_t ouro_socket_write_all_controlled(int fd, const void *buffer,
    const unsigned char *bytes = buffer;
    while (*bytes_written < length)
    {
-      ouro_result_t checked = ouro_control_check(control);
+      ouro_result_t checked = ouro_io_control_check(control);
       if (checked != OURO_OK)
          return checked;
       ssize_t written = send(fd, bytes + *bytes_written, length - *bytes_written, MSG_NOSIGNAL);
@@ -592,7 +592,7 @@ ouro_result_t ouro_socket_write_all_controlled(int fd, const void *buffer,
       }
       return OURO_IO_ERROR;
    }
-   return ouro_control_check(control);
+   return ouro_io_control_check(control);
 }
 
 long ouro_socket_read(int fd, void *buffer, size_t length)
@@ -607,7 +607,7 @@ long ouro_socket_read(int fd, void *buffer, size_t length)
 }
 
 ouro_result_t ouro_socket_read_controlled(int fd, void *buffer, size_t length,
-                                                      const ouro_control_t *control,
+                                                      const ouro_io_control_t *control,
                                                       size_t *bytes_read)
 {
    if (bytes_read)
@@ -616,14 +616,14 @@ ouro_result_t ouro_socket_read_controlled(int fd, void *buffer, size_t length,
       return OURO_INVALID;
    for (;;)
    {
-      ouro_result_t checked = ouro_control_check(control);
+      ouro_result_t checked = ouro_io_control_check(control);
       if (checked != OURO_OK)
          return checked;
       ssize_t received = recv(fd, buffer, length, 0);
       if (received > 0)
       {
          *bytes_read = (size_t)received;
-         return ouro_control_check(control);
+         return ouro_io_control_check(control);
       }
       if (received == 0)
          return OURO_EOF;

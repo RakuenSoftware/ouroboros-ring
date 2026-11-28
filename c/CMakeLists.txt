@@ -224,6 +224,14 @@ if(BUILD_TESTING)
         endif()
     endif()
 
+    if(OURO_BUILD_RING AND OURO_BUILD_CODEC AND OURO_BUILD_CONNECTION)
+        add_executable(test_link_all tests/test_link_all.c)
+        target_compile_features(test_link_all PRIVATE c_std_11)
+        target_compile_options(test_link_all PRIVATE ${OURO_WARNINGS} ${OURO_TEST_FLAGS})
+        target_link_libraries(test_link_all PRIVATE ouroboros-ring ouroboros-codec ouroboros-connection)
+        add_test(NAME link_all COMMAND test_link_all)
+    endif()
+
     if(OURO_BUILD_RING)
         # Each test links only what it exercises, so a test cannot pass on code it
         # did not mean to depend on.

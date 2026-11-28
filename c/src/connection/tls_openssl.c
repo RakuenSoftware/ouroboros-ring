@@ -6,7 +6,7 @@
 
 #include <limits.h>
 
-static ouro_result_t tls_wait(SSL *ssl, int result, const ouro_control_t *control)
+static ouro_result_t tls_wait(SSL *ssl, int result, const ouro_io_control_t *control)
 {
    int error = SSL_get_error(ssl, result);
    if (error == SSL_ERROR_WANT_READ)
@@ -124,17 +124,17 @@ int ouro_tls_handshake_client(SSL *ssl)
 }
 
 ouro_result_t ouro_tls_handshake_client_controlled(SSL *ssl,
-                                                               const ouro_control_t *control)
+                                                               const ouro_io_control_t *control)
 {
    if (!ssl || !control)
       return OURO_INVALID;
    for (;;)
    {
-      ouro_result_t checked = ouro_control_check(control);
+      ouro_result_t checked = ouro_io_control_check(control);
       if (checked != OURO_OK)
          return checked;
       int result = SSL_connect(ssl);
-      checked = ouro_control_check(control);
+      checked = ouro_io_control_check(control);
       if (checked != OURO_OK)
          return checked;
       if (result == 1)
@@ -162,7 +162,7 @@ int ouro_tls_write_all(SSL *ssl, const void *buffer, size_t length)
 }
 
 ouro_result_t ouro_tls_write_all_controlled(SSL *ssl, const void *buffer, size_t length,
-                                                        const ouro_control_t *control,
+                                                        const ouro_io_control_t *control,
                                                         size_t *bytes_written)
 {
    if (bytes_written)
@@ -172,14 +172,14 @@ ouro_result_t ouro_tls_write_all_controlled(SSL *ssl, const void *buffer, size_t
    const unsigned char *bytes = buffer;
    while (*bytes_written < length)
    {
-      ouro_result_t checked = ouro_control_check(control);
+      ouro_result_t checked = ouro_io_control_check(control);
       if (checked != OURO_OK)
          return checked;
       size_t written = 0;
       int result = SSL_write_ex(ssl, bytes + *bytes_written, length - *bytes_written, &written);
       if (written)
          *bytes_written += written;
-      checked = ouro_control_check(control);
+      checked = ouro_io_control_check(control);
       if (checked != OURO_OK)
          return checked;
       if (result == 1)
@@ -206,7 +206,7 @@ long ouro_tls_read(SSL *ssl, void *buffer, size_t length)
 }
 
 ouro_result_t ouro_tls_read_controlled(SSL *ssl, void *buffer, size_t length,
-                                                   const ouro_control_t *control,
+                                                   const ouro_io_control_t *control,
                                                    size_t *bytes_read)
 {
    if (bytes_read)
@@ -215,14 +215,14 @@ ouro_result_t ouro_tls_read_controlled(SSL *ssl, void *buffer, size_t length,
       return OURO_INVALID;
    for (;;)
    {
-      ouro_result_t checked = ouro_control_check(control);
+      ouro_result_t checked = ouro_io_control_check(control);
       if (checked != OURO_OK)
          return checked;
       size_t received = 0;
       int result = SSL_read_ex(ssl, buffer, length, &received);
       if (received)
          *bytes_read = received;
-      checked = ouro_control_check(control);
+      checked = ouro_io_control_check(control);
       if (checked != OURO_OK)
          return checked;
       if (result == 1)
