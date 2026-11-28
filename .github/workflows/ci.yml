@@ -50,6 +50,8 @@ jobs:
     name: c (${{ matrix.build.name }})
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Ensure SQLite3 development headers
+        run: dpkg -s libsqlite3-dev >/dev/null 2>&1 || (sudo apt-get update -q && sudo apt-get install -y -q libsqlite3-dev)
       - name: Configure
         run: >
           cmake -S c -B build -DCMAKE_C_FLAGS="${{ matrix.build.flags }}"
@@ -95,7 +97,9 @@ jobs:
       - name: No cgo boundary
         run: scripts/check_go_no_cgo.sh
       - name: Build the C conformance host
-        run: cmake -S c -B build -DBUILD_TESTING=ON && cmake --build build --target ouroboros-ring-conformance-host
+        run: |
+          dpkg -s libsqlite3-dev >/dev/null 2>&1 || (sudo apt-get update -q && sudo apt-get install -y -q libsqlite3-dev)
+          cmake -S c -B build -DBUILD_TESTING=ON && cmake --build build --target ouroboros-ring-conformance-host
       - name: Go client against the C host
         working-directory: go
         env:
@@ -129,7 +133,9 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
       - name: Build the C conformance host
-        run: cmake -S c -B build -DBUILD_TESTING=ON && cmake --build build --target ouroboros-ring-conformance-host
+        run: |
+          dpkg -s libsqlite3-dev >/dev/null 2>&1 || (sudo apt-get update -q && sudo apt-get install -y -q libsqlite3-dev)
+          cmake -S c -B build -DBUILD_TESTING=ON && cmake --build build --target ouroboros-ring-conformance-host
       - name: Rust client against the C host
         working-directory: rust
         env:
