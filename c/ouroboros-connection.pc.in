@@ -1,0 +1,9 @@
+prefix=@CMAKE_INSTALL_PREFIX@
+libdir=${prefix}/@CMAKE_INSTALL_LIBDIR@
+includedir=${prefix}/@CMAKE_INSTALL_INCLUDEDIR@
+
+Name: ouroboros-connection
+Description: Ouroboros portable TCP, HTTP/1, Bearer auth and native TLS/mTLS library
+Version: @PROJECT_VERSION@
+Libs: -L${libdir} -louroboros-connection @OURO_CONNECTION_PC_LIBS@
+Cflags: -I${includedir}
