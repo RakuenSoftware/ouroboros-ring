@@ -143,3 +143,22 @@ jobs:
           timeout 60s build/ouroboros-ring-module-runtime-harness rust/target/release/ouroboros-ring-module-helper
           OURO_TEST_MODULE_CALLER=rust/target/release/ouroboros-ring-module-caller-check \
              timeout 90s build/ouroboros-ring-module-runtime-harness
+
+  c-portable:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    name: c-portable (${{ matrix.os }})
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Configure
+        run: cmake -S c -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Install
+        run: cmake --install build --config Release --prefix "${{ runner.temp }}/prefix"
