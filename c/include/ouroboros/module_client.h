@@ -98,6 +98,16 @@ ouro_module_call_result_t ouro_module_client_pool_call(
     uint32_t response_capacity, uint32_t *response_len, ouro_module_cancelled_fn cancelled,
     void *cancel_context);
 
+/* POSIX-thread-cancellation-safe variant of ouro_module_client_pool_call.
+ * Uses pthread cleanup handlers on pool checkout and joins a bounded worker
+ * thread on cancellation before releasing caller buffers. Caller callbacks
+ * stay on the caller thread so thread-local state remains intact. */
+ouro_module_call_result_t ouro_module_client_pool_call_cancellable(
+    ouro_module_client_pool_t *pool, uint32_t event_kind, uint32_t stage_id, uint64_t trace_id,
+    uint64_t deadline_ns, const void *request_body, uint32_t request_len, void *response_body,
+    uint32_t response_capacity, uint32_t *response_len, ouro_module_cancelled_fn cancelled,
+    void *cancel_context);
+
 /* Refuse new calls, cancel those in flight, and wake every waiter. */
 void ouro_module_client_pool_stop(ouro_module_client_pool_t *pool);
 

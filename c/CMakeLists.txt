@@ -17,13 +17,16 @@ include(CTest)
 
 if(UNIX AND NOT APPLE)
     set(OURO_DEFAULT_BUILD_RING ON)
+    set(OURO_DEFAULT_BUILD_AUDIT ON)
 else()
     set(OURO_DEFAULT_BUILD_RING OFF)
+    set(OURO_DEFAULT_BUILD_AUDIT OFF)
 endif()
 
 option(OURO_BUILD_RING "Build the Linux shared-memory ring host and client" ${OURO_DEFAULT_BUILD_RING})
 option(OURO_BUILD_CODEC "Build the portable codec library" ON)
 option(OURO_BUILD_CONNECTION "Build the portable connection and native TLS library" ON)
+option(OURO_BUILD_AUDIT "Build the Linux SQLite WORM audit store and hash-chain library" ${OURO_DEFAULT_BUILD_AUDIT})
 option(OURO_WITH_OPENSSL "Build the OpenSSL connection backend on Linux/POSIX" ON)
 option(OURO_WITH_NATIVE_TLS "Build the platform native TLS client API" ON)
 
@@ -54,6 +57,7 @@ endif()
 set(OURO_EXPORT_TARGETS "")
 set(OURO_PC_FILES "")
 set(OURO_CONFIG_NEEDS_OPENSSL OFF)
+set(OURO_CONFIG_NEEDS_SQLITE3 OFF)
 set(OURO_CONNECTION_PC_LIBS "")
 
 # --- Ring (Linux) -------------------------------------------------------------
@@ -177,6 +181,32 @@ if(OURO_BUILD_CONNECTION)
     list(APPEND OURO_PC_FILES ouroboros-connection)
 endif()
 
+# --- Audit WORM store (Linux) -------------------------------------------------
+if(OURO_BUILD_AUDIT)
+    if(NOT UNIX OR APPLE)
+        message(FATAL_ERROR "ouroboros-audit uses Linux FS_IMMUTABLE_FL and getrandom; this platform is not supported")
+    endif()
+    find_package(Threads REQUIRED)
+    find_package(OpenSSL REQUIRED)
+    find_package(SQLite3 REQUIRED)
+    set(OURO_CONFIG_NEEDS_OPENSSL ON)
+    set(OURO_CONFIG_NEEDS_SQLITE3 ON)
+
+    add_library(ouroboros-audit STATIC
+        src/audit/worm_chain.c
+        src/audit/worm.c)
+    set_target_properties(ouroboros-audit PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_compile_features(ouroboros-audit PUBLIC c_std_11)
+    target_compile_options(ouroboros-audit PRIVATE ${OURO_WARNINGS})
+    target_include_directories(ouroboros-audit
+        PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+               $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+    target_link_libraries(ouroboros-audit PUBLIC SQLite::SQLite3 OpenSSL::Crypto Threads::Threads)
+
+    list(APPEND OURO_EXPORT_TARGETS ouroboros-audit)
+    list(APPEND OURO_PC_FILES ouroboros-audit)
+endif()
+
 # --- Install & package metadata -----------------------------------------------
 install(TARGETS ${OURO_EXPORT_TARGETS} EXPORT ouroboros-ring-targets
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
@@ -224,11 +254,23 @@ if(BUILD_TESTING)
         endif()
     endif()
 
+    if(OURO_BUILD_AUDIT)
+        add_executable(test_audit_worm tests/test_audit_worm.c)
+        target_compile_features(test_audit_worm PRIVATE c_std_11)
+        target_compile_options(test_audit_worm PRIVATE ${OURO_WARNINGS} ${OURO_TEST_FLAGS})
+        target_link_libraries(test_audit_worm PRIVATE ouroboros-audit)
+        add_test(NAME audit_worm COMMAND test_audit_worm)
+    endif()
+
     if(OURO_BUILD_RING AND OURO_BUILD_CODEC AND OURO_BUILD_CONNECTION)
         add_executable(test_link_all tests/test_link_all.c)
         target_compile_features(test_link_all PRIVATE c_std_11)
         target_compile_options(test_link_all PRIVATE ${OURO_WARNINGS} ${OURO_TEST_FLAGS})
         target_link_libraries(test_link_all PRIVATE ouroboros-ring ouroboros-codec ouroboros-connection)
+        if(OURO_BUILD_AUDIT)
+            target_compile_definitions(test_link_all PRIVATE OURO_TEST_WITH_AUDIT=1)
+            target_link_libraries(test_link_all PRIVATE ouroboros-audit)
+        endif()
         add_test(NAME link_all COMMAND test_link_all)
     endif()
 

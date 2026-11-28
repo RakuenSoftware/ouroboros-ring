@@ -453,6 +453,181 @@ ouro_module_call_result_t ouro_module_client_pool_call(
    return result;
 }
 
+typedef struct
+{
+   ouro_module_client_pool_t *pool;
+   int index;
+   int started;
+   pthread_t worker;
+   atomic_int cancel;
+   atomic_int done;
+   pthread_mutex_t completion_lock;
+   pthread_cond_t completion;
+   uint32_t kind;
+   uint32_t stage;
+   uint32_t request_len;
+   uint32_t capacity;
+   uint32_t *response_len;
+   uint64_t trace;
+   uint64_t deadline;
+   const void *request;
+   void *response;
+   ouro_module_call_result_t result;
+} cancellable_pool_call_t;
+
+static int cancellable_worker_cancelled(void *opaque)
+{
+   cancellable_pool_call_t *call = opaque;
+   return atomic_load(&call->cancel) || atomic_load(&call->pool->stopping);
+}
+
+static void *cancellable_invoke(void *opaque)
+{
+   cancellable_pool_call_t *call = opaque;
+   call->result = ouro_module_client_call(&call->pool->clients[call->index], call->kind,
+                                          call->stage, call->trace, call->deadline, call->request,
+                                          call->request_len, call->response, call->capacity,
+                                          call->response_len, cancellable_worker_cancelled, call);
+   pthread_mutex_lock(&call->completion_lock);
+   atomic_store_explicit(&call->done, 1, memory_order_release);
+   pthread_cond_signal(&call->completion);
+   pthread_mutex_unlock(&call->completion_lock);
+   return NULL;
+}
+
+static void cancellable_unlock(void *mutex)
+{
+   pthread_mutex_unlock(mutex);
+}
+
+static void cancellable_release(void *opaque)
+{
+   cancellable_pool_call_t *call = opaque;
+   int previous;
+   pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, &previous);
+   if (call->started)
+   {
+      atomic_store(&call->cancel, 1);
+      if (pthread_join(call->worker, NULL))
+         abort();
+      call->started = 0;
+   }
+   if (call->index >= 0)
+   {
+      pthread_mutex_lock(&call->pool->lock);
+      call->pool->in_use[call->index] = 0;
+      call->pool->in_flight--;
+      pthread_cond_signal(&call->pool->freed);
+      pthread_mutex_unlock(&call->pool->lock);
+      call->index = -1;
+   }
+   pthread_cond_destroy(&call->completion);
+   pthread_mutex_destroy(&call->completion_lock);
+   pthread_setcancelstate(previous, NULL);
+}
+
+static int cancellable_acquire(cancellable_pool_call_t *call)
+{
+   struct timespec until;
+   if (call->deadline)
+      until = (struct timespec){(time_t)(call->deadline / 1000000000ULL),
+                                (long)(call->deadline % 1000000000ULL)};
+   else
+   {
+      if (clock_gettime(CLOCK_MONOTONIC, &until))
+         return -1;
+      until.tv_sec += 30;
+   }
+   pthread_mutex_lock(&call->pool->lock);
+   pthread_cleanup_push(cancellable_unlock, &call->pool->lock);
+   while (!atomic_load(&call->pool->stopping))
+   {
+      for (size_t i = 0; i < call->pool->count; ++i)
+      {
+         if (!call->pool->in_use[i])
+         {
+            call->pool->in_use[i] = 1;
+            call->index = (int)i;
+            if (++call->pool->in_flight > call->pool->peak_in_flight)
+               call->pool->peak_in_flight = call->pool->in_flight;
+            break;
+         }
+      }
+      if (call->index >= 0 ||
+          pthread_cond_timedwait(&call->pool->freed, &call->pool->lock, &until) == ETIMEDOUT)
+         break;
+   }
+   pthread_cleanup_pop(1);
+   return call->index;
+}
+
+ouro_module_call_result_t ouro_module_client_pool_call_cancellable(
+    ouro_module_client_pool_t *pool, uint32_t event_kind, uint32_t stage_id, uint64_t trace_id,
+    uint64_t deadline_ns, const void *request_body, uint32_t request_len, void *response_body,
+    uint32_t response_capacity, uint32_t *response_len, ouro_module_cancelled_fn cancelled,
+    void *cancel_context)
+{
+   if (response_len)
+      *response_len = 0;
+   if (!pool || !pool->initialized)
+      return OURO_MODULE_CALL_INVALID_ARGUMENT;
+   cancellable_pool_call_t call = {.pool = pool,
+                                   .index = -1,
+                                   .kind = event_kind,
+                                   .stage = stage_id,
+                                   .request_len = request_len,
+                                   .capacity = response_capacity,
+                                   .response_len = response_len,
+                                   .trace = trace_id,
+                                   .deadline = deadline_ns,
+                                   .request = request_body,
+                                   .response = response_body,
+                                   .result = OURO_MODULE_CALL_TRANSPORT};
+   atomic_init(&call.cancel, 0);
+   atomic_init(&call.done, 0);
+   if (pthread_mutex_init(&call.completion_lock, NULL))
+      return OURO_MODULE_CALL_TRANSPORT;
+   if (pthread_cond_init(&call.completion, NULL))
+   {
+      pthread_mutex_destroy(&call.completion_lock);
+      return OURO_MODULE_CALL_TRANSPORT;
+   }
+   pthread_cleanup_push(cancellable_release, &call);
+   if (cancellable_acquire(&call) < 0)
+      call.result = atomic_load(&pool->stopping) ? OURO_MODULE_CALL_TRANSPORT
+                                                 : OURO_MODULE_CALL_DEADLINE_EXCEEDED;
+   else
+   {
+      if (cancelled && cancelled(cancel_context))
+         atomic_store(&call.cancel, 1);
+      int previous;
+      pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, &previous);
+      call.started = pthread_create(&call.worker, NULL, cancellable_invoke, &call) == 0;
+      pthread_setcancelstate(previous, NULL);
+      while (call.started && !atomic_load_explicit(&call.done, memory_order_acquire))
+      {
+         if (cancelled && cancelled(cancel_context))
+            atomic_store(&call.cancel, 1);
+         struct timespec until;
+         if (clock_gettime(CLOCK_REALTIME, &until))
+            break;
+         until.tv_nsec += 20000000;
+         if (until.tv_nsec >= 1000000000)
+         {
+            until.tv_nsec -= 1000000000;
+            until.tv_sec++;
+         }
+         pthread_mutex_lock(&call.completion_lock);
+         pthread_cleanup_push(cancellable_unlock, &call.completion_lock);
+         if (!atomic_load_explicit(&call.done, memory_order_acquire))
+            pthread_cond_timedwait(&call.completion, &call.completion_lock, &until);
+         pthread_cleanup_pop(1);
+      }
+   }
+   pthread_cleanup_pop(1);
+   return call.result;
+}
+
 void ouro_module_client_pool_stop(ouro_module_client_pool_t *pool)
 {
    if (!pool || !pool->initialized)
