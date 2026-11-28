@@ -33,15 +33,15 @@ extern "C"
    int ouro_tls_handshake_client(SSL *ssl);
    /* Controlled TLS operations require SSL to wrap a nonblocking socket. */
    ouro_result_t
-   ouro_tls_handshake_client_controlled(SSL *ssl, const ouro_control_t *control);
+   ouro_tls_handshake_client_controlled(SSL *ssl, const ouro_io_control_t *control);
    int ouro_tls_write_all(SSL *ssl, const void *buffer, size_t length);
    ouro_result_t ouro_tls_write_all_controlled(SSL *ssl, const void *buffer,
                                                            size_t length,
-                                                           const ouro_control_t *control,
+                                                           const ouro_io_control_t *control,
                                                            size_t *bytes_written);
    long ouro_tls_read(SSL *ssl, void *buffer, size_t length);
    ouro_result_t ouro_tls_read_controlled(SSL *ssl, void *buffer, size_t length,
-                                                      const ouro_control_t *control,
+                                                      const ouro_io_control_t *control,
                                                       size_t *bytes_read);
    int ouro_tls_read_exact(SSL *ssl, void *buffer, size_t length);
    void ouro_tls_session_free(SSL *ssl);

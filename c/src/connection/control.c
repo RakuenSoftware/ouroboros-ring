@@ -29,7 +29,7 @@ int64_t ouro_now_ns(void)
 #endif
 }
 
-ouro_result_t ouro_control_init(ouro_control_t *control, int64_t deadline_ns,
+ouro_result_t ouro_io_control_init(ouro_io_control_t *control, int64_t deadline_ns,
                                             int cancel_poll_ms, ouro_cancel_fn cancelled,
                                             void *cancel_context)
 {
@@ -39,10 +39,10 @@ ouro_result_t ouro_control_init(ouro_control_t *control, int64_t deadline_ns,
    control->cancel_poll_ms = cancel_poll_ms;
    control->cancelled = cancelled;
    control->cancel_context = cancel_context;
-   return ouro_control_check(control);
+   return ouro_io_control_check(control);
 }
 
-ouro_result_t ouro_control_init_timeout(ouro_control_t *control, int timeout_ms,
+ouro_result_t ouro_io_control_init_timeout(ouro_io_control_t *control, int timeout_ms,
                                                     int cancel_poll_ms,
                                                     ouro_cancel_fn cancelled,
                                                     void *cancel_context)
@@ -58,10 +58,10 @@ ouro_result_t ouro_control_init_timeout(ouro_control_t *control, int timeout_ms,
          return OURO_INVALID;
       deadline = now + duration;
    }
-   return ouro_control_init(control, deadline, cancel_poll_ms, cancelled, cancel_context);
+   return ouro_io_control_init(control, deadline, cancel_poll_ms, cancelled, cancel_context);
 }
 
-ouro_result_t ouro_control_check(const ouro_control_t *control)
+ouro_result_t ouro_io_control_check(const ouro_io_control_t *control)
 {
    if (!control)
       return OURO_INVALID;
@@ -78,9 +78,9 @@ ouro_result_t ouro_control_check(const ouro_control_t *control)
    return OURO_OK;
 }
 
-int ouro_control_remaining_ms(const ouro_control_t *control)
+int ouro_io_control_remaining_ms(const ouro_io_control_t *control)
 {
-   if (ouro_control_check(control) != OURO_OK)
+   if (ouro_io_control_check(control) != OURO_OK)
       return 0;
    int timeout = -1;
    if (control->deadline_ns)
@@ -99,16 +99,16 @@ int ouro_control_remaining_ms(const ouro_control_t *control)
 }
 
 ouro_result_t ouro_wait_fd(int fd, ouro_wait_t events,
-                                       const ouro_control_t *control)
+                                       const ouro_io_control_t *control)
 {
    if (fd < 0 || !control || (events != OURO_WAIT_READ && events != OURO_WAIT_WRITE))
       return OURO_INVALID;
    for (;;)
    {
-      ouro_result_t checked = ouro_control_check(control);
+      ouro_result_t checked = ouro_io_control_check(control);
       if (checked != OURO_OK)
          return checked;
-      int timeout = ouro_control_remaining_ms(control);
+      int timeout = ouro_io_control_remaining_ms(control);
 #ifdef _WIN32
       SOCKET socket_fd = (SOCKET)(intptr_t)fd;
       fd_set readable;
@@ -148,15 +148,15 @@ ouro_result_t ouro_wait_fd(int fd, ouro_wait_t events,
          if (descriptor.revents & (POLLERR | POLLNVAL))
             return OURO_IO_ERROR;
          if (descriptor.revents & descriptor.events)
-            return ouro_control_check(control);
+            return ouro_io_control_check(control);
          if (descriptor.revents & POLLHUP)
             return OURO_IO_ERROR;
          continue;
       }
 #endif
       if (rc > 0)
-         return ouro_control_check(control);
-      checked = ouro_control_check(control);
+         return ouro_io_control_check(control);
+      checked = ouro_io_control_check(control);
       if (checked != OURO_OK)
          return checked;
       /* A cancellation slice elapsed; check again and continue. A finite

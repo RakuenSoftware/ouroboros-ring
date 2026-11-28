@@ -36,21 +36,21 @@ extern "C"
       int cancel_poll_ms;
       ouro_cancel_fn cancelled;
       void *cancel_context;
-   } ouro_control_t;
+   } ouro_io_control_t;
 
    int64_t ouro_now_ns(void);
-   ouro_result_t ouro_control_init(ouro_control_t *control,
+   ouro_result_t ouro_io_control_init(ouro_io_control_t *control,
                                                 int64_t deadline_ns, int cancel_poll_ms,
                                                 ouro_cancel_fn cancelled,
                                                 void *cancel_context);
-   ouro_result_t ouro_control_init_timeout(ouro_control_t *control,
+   ouro_result_t ouro_io_control_init_timeout(ouro_io_control_t *control,
                                                         int timeout_ms, int cancel_poll_ms,
                                                         ouro_cancel_fn cancelled,
                                                         void *cancel_context);
-   ouro_result_t ouro_control_check(const ouro_control_t *control);
-   int ouro_control_remaining_ms(const ouro_control_t *control);
+   ouro_result_t ouro_io_control_check(const ouro_io_control_t *control);
+   int ouro_io_control_remaining_ms(const ouro_io_control_t *control);
    ouro_result_t ouro_wait_fd(int fd, ouro_wait_t events,
-                                           const ouro_control_t *control);
+                                           const ouro_io_control_t *control);
 
 #ifdef __cplusplus
 }

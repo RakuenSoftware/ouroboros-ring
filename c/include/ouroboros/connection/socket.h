@@ -39,12 +39,12 @@ extern "C"
 
    ouro_result_t ouro_socket_connect_controlled(const char *host, const char *port,
                                                             unsigned flags,
-                                                            const ouro_control_t *control,
+                                                            const ouro_io_control_t *control,
                                                             int *out_fd);
 #ifndef _WIN32
    ouro_result_t ouro_socket_connect_addresses(const struct addrinfo *addresses,
                                                            unsigned flags,
-                                                           const ouro_control_t *control,
+                                                           const ouro_io_control_t *control,
                                                            int *out_fd);
 #endif
 
@@ -58,13 +58,13 @@ extern "C"
    int ouro_socket_write_all(int fd, const void *buffer, size_t length);
    ouro_result_t ouro_socket_write_all_controlled(int fd, const void *buffer,
                                                               size_t length,
-                                                              const ouro_control_t *control,
+                                                              const ouro_io_control_t *control,
                                                               size_t *bytes_written);
 
    /* Read up to length bytes. Returns zero on orderly close and -1 on error. */
    long ouro_socket_read(int fd, void *buffer, size_t length);
    ouro_result_t ouro_socket_read_controlled(int fd, void *buffer, size_t length,
-                                                         const ouro_control_t *control,
+                                                         const ouro_io_control_t *control,
                                                          size_t *bytes_read);
 
    /* Returns 1 when readable, 0 on timeout, and -1 on error/hangup. */

@@ -81,8 +81,8 @@ static void test_reachable_connects_promptly(void)
    char port_str[16];
    snprintf(port_str, sizeof(port_str), "%d", port);
 
-   ouro_control_t control;
-   assert(ouro_control_init_timeout(&control, 5000, 100, NULL, NULL) == OURO_OK);
+   ouro_io_control_t control;
+   assert(ouro_io_control_init_timeout(&control, 5000, 100, NULL, NULL) == OURO_OK);
    int fd = -1;
    int64_t started = now_ms();
    ouro_result_t rc =
@@ -113,8 +113,8 @@ static void test_second_address_is_reached(void)
    char port_str[16];
    snprintf(port_str, sizeof(port_str), "%d", port);
 
-   ouro_control_t control;
-   assert(ouro_control_init_timeout(&control, 5000, 100, NULL, NULL) == OURO_OK);
+   ouro_io_control_t control;
+   assert(ouro_io_control_init_timeout(&control, 5000, 100, NULL, NULL) == OURO_OK);
    int fd = -1;
    ouro_result_t rc =
        ouro_socket_connect_controlled("localhost", port_str, 0, &control, &fd);
@@ -144,8 +144,8 @@ static void test_unbounded_caller_stays_unbounded(void)
    char port_str[16];
    snprintf(port_str, sizeof(port_str), "%d", port);
 
-   ouro_control_t control;
-   assert(ouro_control_init_timeout(&control, 0, 100, NULL, NULL) == OURO_OK);
+   ouro_io_control_t control;
+   assert(ouro_io_control_init_timeout(&control, 0, 100, NULL, NULL) == OURO_OK);
    assert(control.deadline_ns == 0); /* 0 = no deadline, and it must stay 0 */
    int fd = -1;
    ouro_result_t rc =
@@ -168,8 +168,8 @@ static void test_expired_budget_refuses(void)
    char port_str[16];
    snprintf(port_str, sizeof(port_str), "%d", port);
 
-   ouro_control_t control;
-   assert(ouro_control_init_timeout(&control, 1, 1, NULL, NULL) == OURO_OK);
+   ouro_io_control_t control;
+   assert(ouro_io_control_init_timeout(&control, 1, 1, NULL, NULL) == OURO_OK);
    struct timespec nap = {.tv_sec = 0, .tv_nsec = 30 * 1000 * 1000};
    nanosleep(&nap, NULL);
    int fd = -1;
@@ -256,8 +256,8 @@ static void test_resolution_does_not_spend_the_connect_budget(void)
 
    /* A budget only a little larger than a lookup. Before the fix, any lookup
       that consumed it left nothing to dial with. */
-   ouro_control_t control;
-   assert(ouro_control_init_timeout(&control, 3000, 100, NULL, NULL) == OURO_OK);
+   ouro_io_control_t control;
+   assert(ouro_io_control_init_timeout(&control, 3000, 100, NULL, NULL) == OURO_OK);
    int64_t before = control.deadline_ns;
    int fd = -1;
    ouro_result_t rc =

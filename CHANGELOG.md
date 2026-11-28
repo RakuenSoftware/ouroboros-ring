@@ -5,6 +5,17 @@ and `go/v<VERSION>`, and the pull requests named here carry the full evidence.
 Within 0.x a minor release may break consumers
 ([versions and releases](docs/versions-and-releases.md)).
 
+## 0.5.1 (2026-11-28)
+
+Fixes a C linker symbol collision when linking both `libouroboros-ring.a` and
+`libouroboros-connection.a` in the same binary.
+
+- **Fixed, C.** Renamed connection deadline/cancellation helpers from
+  `ouro_control_{init,init_timeout,check,remaining_ms}` to
+  `ouro_io_control_{init,init_timeout,check,remaining_ms}` so
+  `ouro_control_init` no longer collides with the ring control region
+  initializer in `libouroboros-ring.a`, and added a combined `link_all` test.
+
 ## 0.5.0 (2026-11-28)
 
 Adds the portable C11 `ouroboros-codec` and `ouroboros-connection` libraries
