@@ -33,6 +33,7 @@ option(OURO_WITH_OPENSSL "Build the OpenSSL connection backend on Linux/POSIX" O
 option(OURO_WITH_NATIVE_TLS "Build the platform native TLS client API" ON)
 option(OURO_WITH_ZLIB "Enable zlib-backed gzip helpers in ouroboros-codec when zlib is available" ON)
 option(OURO_WITH_PAM "Enable Linux PAM credential verification in ouroboros-platform" OFF)
+option(OURO_WITH_LIBSECRET "Enable Linux libsecret keyring backend in ouroboros-platform" OFF)
 
 if(OURO_BUILD_RING AND (NOT UNIX OR APPLE))
     message(FATAL_ERROR "The ouroboros ring C implementation is POSIX shared memory with Linux "
@@ -113,13 +114,17 @@ endif()
 # --- Codec (portable) ---------------------------------------------------------
 if(OURO_BUILD_CODEC)
     add_library(ouroboros-codec STATIC
+        src/codec/aws_eventstream.c
+        src/codec/aws_sigv4.c
         src/codec/base64.c
         src/codec/diff.c
         src/codec/dstr.c
+        src/codec/fnv.c
         src/codec/gzip.c
         src/codec/merkle.c
         src/codec/opt.c
         src/codec/pkce.c
+        src/codec/rrf.c
         src/codec/sha256.c
         src/codec/shlex.c
         src/codec/sse.c
@@ -156,6 +161,7 @@ if(OURO_BUILD_CONNECTION)
         src/connection/endpoint.c
         src/connection/http1.c
         src/connection/http1_server.c
+        src/connection/retry.c
         src/connection/socket.c)
     set_target_properties(ouroboros-connection PROPERTIES POSITION_INDEPENDENT_CODE ON)
     target_compile_features(ouroboros-connection PUBLIC c_std_11)
@@ -182,7 +188,10 @@ if(OURO_BUILD_CONNECTION)
         endif()
     elseif(APPLE)
         find_package(Threads REQUIRED)
-        target_sources(ouroboros-connection PRIVATE src/connection/otel.c)
+        target_sources(ouroboros-connection PRIVATE
+            src/connection/breaker.c
+            src/connection/egress_guard.c
+            src/connection/otel.c)
         target_link_libraries(ouroboros-connection PUBLIC Threads::Threads)
         if(OURO_WITH_NATIVE_TLS)
             target_sources(ouroboros-connection PRIVATE src/connection/native_tls_securetransport.c)
@@ -199,7 +208,10 @@ if(OURO_BUILD_CONNECTION)
     else()
         find_package(Threads REQUIRED)
         target_compile_definitions(ouroboros-connection PRIVATE _GNU_SOURCE)
-        target_sources(ouroboros-connection PRIVATE src/connection/otel.c)
+        target_sources(ouroboros-connection PRIVATE
+            src/connection/breaker.c
+            src/connection/egress_guard.c
+            src/connection/otel.c)
         target_link_libraries(ouroboros-connection PUBLIC Threads::Threads)
         if(OURO_WITH_OPENSSL)
             find_package(OpenSSL REQUIRED)
@@ -207,6 +219,7 @@ if(OURO_BUILD_CONNECTION)
             target_sources(ouroboros-connection PRIVATE src/connection/tls_openssl.c
                                                        src/connection/conn_io.c
                                                        src/connection/envelope.c
+                                                       src/connection/jwt_rsa.c
                                                        src/connection/pki.c
                                                        src/connection/server_tls.c)
             set(OURO_HAVE_CONN_IO ON)
@@ -238,11 +251,14 @@ if(OURO_BUILD_PLATFORM)
     elseif(UNIX)
         find_package(Threads REQUIRED)
         list(APPEND OURO_PLATFORM_SOURCES
+            src/platform/forensics.c
+            src/platform/hardware.c
             src/platform/ipc.c
             src/platform/log.c
             src/platform/pam.c
             src/platform/proc_mgr.c
-            src/platform/process.c)
+            src/platform/process.c
+            src/platform/secret_store.c)
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             list(APPEND OURO_PLATFORM_SOURCES
                 src/platform/event.c
@@ -266,7 +282,14 @@ if(OURO_BUILD_PLATFORM)
             find_library(OURO_PAM_LIB pam REQUIRED)
             target_compile_definitions(ouroboros-platform PRIVATE OURO_WITH_PAM=1)
             target_link_libraries(ouroboros-platform PUBLIC ${OURO_PAM_LIB})
-            set(OURO_PLATFORM_PC_LIBS "-lpthread -lpam")
+            set(OURO_PLATFORM_PC_LIBS "${OURO_PLATFORM_PC_LIBS} -lpam")
+        endif()
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND OURO_WITH_LIBSECRET)
+            find_package(PkgConfig REQUIRED)
+            pkg_check_modules(OURO_LIBSECRET REQUIRED IMPORTED_TARGET libsecret-1)
+            target_compile_definitions(ouroboros-platform PRIVATE OURO_WITH_LIBSECRET=1)
+            target_link_libraries(ouroboros-platform PUBLIC PkgConfig::OURO_LIBSECRET)
+            set(OURO_PLATFORM_PC_LIBS "${OURO_PLATFORM_PC_LIBS} -lsecret-1 -lgio-2.0 -lgobject-2.0 -lglib-2.0")
         endif()
     endif()
     list(APPEND OURO_EXPORT_TARGETS ouroboros-platform)
@@ -343,6 +366,12 @@ if(BUILD_TESTING)
         target_compile_options(test_codec_v010 PRIVATE ${OURO_WARNINGS} ${OURO_TEST_FLAGS})
         target_link_libraries(test_codec_v010 PRIVATE ouroboros-codec)
         add_test(NAME codec_v010 COMMAND test_codec_v010)
+
+        add_executable(test_codec_v011 tests/test_codec_v011.c)
+        target_compile_features(test_codec_v011 PRIVATE c_std_11)
+        target_compile_options(test_codec_v011 PRIVATE ${OURO_WARNINGS} ${OURO_TEST_FLAGS})
+        target_link_libraries(test_codec_v011 PRIVATE ouroboros-codec)
+        add_test(NAME codec_v011 COMMAND test_codec_v011)
     endif()
 
     if(OURO_BUILD_CONNECTION)
@@ -371,6 +400,18 @@ if(BUILD_TESTING)
         endif()
         target_link_libraries(test_connection_v010 PRIVATE ouroboros-connection)
         add_test(NAME connection_v010 COMMAND test_connection_v010)
+
+        add_executable(test_connection_v011 tests/test_connection_v011.c)
+        target_compile_features(test_connection_v011 PRIVATE c_std_11)
+        target_compile_options(test_connection_v011 PRIVATE ${OURO_WARNINGS} ${OURO_TEST_FLAGS})
+        if(UNIX)
+            target_compile_definitions(test_connection_v011 PRIVATE _GNU_SOURCE OURO_TEST_UNIX=1)
+        endif()
+        if(OURO_HAVE_SERVER_TLS)
+            target_compile_definitions(test_connection_v011 PRIVATE OURO_TEST_OPENSSL=1)
+        endif()
+        target_link_libraries(test_connection_v011 PRIVATE ouroboros-connection)
+        add_test(NAME connection_v011 COMMAND test_connection_v011)
     endif()
 
     if(OURO_BUILD_CONNECTION AND OURO_HAVE_CONN_IO)
@@ -420,6 +461,15 @@ if(BUILD_TESTING)
         endif()
         target_link_libraries(test_platform_v010 PRIVATE ouroboros-platform)
         add_test(NAME platform_v010 COMMAND test_platform_v010)
+
+        add_executable(test_platform_v011 tests/test_platform_v011.c)
+        target_compile_features(test_platform_v011 PRIVATE c_std_11)
+        target_compile_options(test_platform_v011 PRIVATE ${OURO_WARNINGS} ${OURO_TEST_FLAGS})
+        if(UNIX)
+            target_compile_definitions(test_platform_v011 PRIVATE _GNU_SOURCE OURO_TEST_UNIX=1)
+        endif()
+        target_link_libraries(test_platform_v011 PRIVATE ouroboros-platform)
+        add_test(NAME platform_v011 COMMAND test_platform_v011)
     endif()
 
     if(OURO_BUILD_AUDIT)
