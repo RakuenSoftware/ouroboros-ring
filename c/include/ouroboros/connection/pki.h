@@ -80,6 +80,62 @@ void ouro_pki_ca_revoked_clear(ouro_pki_ca_t *ca);
 int ouro_pki_ca_revoked_add(ouro_pki_ca_t *ca, const char *serial);
 int ouro_pki_ca_is_revoked(ouro_pki_ca_t *ca, const char *serial);
 
+/* --- Stateless PEM-in/PEM-out RSA-2048 X.509 helpers --- */
+
+#define OURO_PKI_FP_HEX_CAP 65
+
+/* Generate a self-signed RSA-2048 CA certificate and PKCS#8 private key in PEM. */
+int ouro_pki_rsa_ca_generate(const char *cn, long valid_secs, char *cert_pem_out, size_t cert_cap,
+                             char *key_pem_out, size_t key_cap);
+
+/* Compute lowercase SHA-256 hex fingerprint of a PEM certificate's DER encoding.
+ * hex_out must have capacity >= OURO_PKI_FP_HEX_CAP (65). */
+int ouro_pki_cert_fingerprint_sha256(const char *cert_pem, char *hex_out, size_t cap);
+
+/* Extract issuer DN (oneline) and uppercase hex serial from a PEM certificate.
+ * Either output pointer may be NULL to skip extracting that field. */
+int ouro_pki_cert_metadata(const char *cert_pem, char *issuer_out, size_t issuer_cap,
+                           char *serial_out, size_t serial_cap);
+
+/* Generate an RSA-2048 keypair and PKCS#10 CSR in PEM. */
+int ouro_pki_rsa_generate_csr(const char *subject_cn, char *csr_pem_out, size_t csr_cap,
+                              char *key_pem_out, size_t key_cap);
+
+/* Validate a PEM CSR: valid self-signature and RSA key >= 2048 bits. Returns 0 on success. */
+int ouro_pki_rsa_csr_validate(const char *csr_pem);
+
+/* Issue a clientAuth leaf certificate + new RSA-2048 key signed by a PEM CA. */
+int ouro_pki_rsa_issue_client_cert(const char *ca_cert_pem, const char *ca_key_pem,
+                                   const char *subject_cn, long valid_secs, char *cert_pem_out,
+                                   size_t cert_cap, char *key_pem_out, size_t key_cap);
+
+/* Issue a serverAuth leaf certificate (with SAN IP:/DNS:host) + new RSA-2048 key signed by CA. */
+int ouro_pki_rsa_issue_server_cert(const char *ca_cert_pem, const char *ca_key_pem,
+                                   const char *host, long valid_secs, char *cert_pem_out,
+                                   size_t cert_cap, char *key_pem_out, size_t key_cap);
+
+/* Sign a validated RSA-2048+ CSR with server-controlled subject_cn.
+ * If is_server_auth != 0: serverAuth EKU + SAN (IP:/DNS:subject_cn) + keyEncipherment.
+ * If is_server_auth == 0: clientAuth EKU.
+ * If custom_oid and custom_ext_value are non-NULL/non-empty, attaches a non-critical
+ * ASN1_OCTET_STRING extension under custom_oid. */
+int ouro_pki_rsa_sign_csr(const char *ca_cert_pem, const char *ca_key_pem, const char *csr_pem,
+                          const char *subject_cn, long valid_secs, int is_server_auth,
+                          const char *custom_oid, const char *custom_ext_value, char *cert_pem_out,
+                          size_t cert_cap);
+
+/* Validate two RSA CSRs, require distinct public keys, and sign clientAuth + serverAuth pair. */
+int ouro_pki_rsa_sign_role_pair_csrs(const char *ca_cert_pem, const char *ca_key_pem,
+                                     const char *client_csr_pem, const char *client_subject,
+                                     const char *server_csr_pem, const char *server_subject,
+                                     long valid_secs, char *client_cert_out,
+                                     size_t client_cert_cap, char *server_cert_out,
+                                     size_t server_cert_cap);
+
+/* Verify leaf_cert_pem chains to ca_cert_pem (signature, validity window, CA constraints).
+ * Returns 1 if trusted, 0 otherwise. */
+int ouro_pki_verify_cert_chain(const char *ca_cert_pem, const char *leaf_cert_pem);
+
 #ifdef __cplusplus
 }
 #endif

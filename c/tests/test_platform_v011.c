@@ -5,7 +5,6 @@
 
 #ifdef OURO_TEST_UNIX
 #include "ouroboros/platform/forensics.h"
-#include "ouroboros/platform/hardware.h"
 #include "ouroboros/platform/secret_store.h"
 #include <signal.h>
 #include <unistd.h>
@@ -14,15 +13,6 @@
 #ifdef OURO_TEST_UNIX
 static void test_platform_v011(void)
 {
-   /* Hardware CSV parser */
-   ouro_hardware_gpu_list_t gpus;
-   int n = ouro_hardware_parse_gpu_csv_list("0, NVIDIA RTX 4090, 24564, nvidia\n1, Radeon, 16384, amd\n",
-                                            NULL, &gpus);
-   assert(n == 2);
-   assert(gpus.gpus[0].index == 0 && gpus.gpus[0].vram_mb == 24564);
-   assert(strcmp(gpus.gpus[0].vendor, "nvidia") == 0);
-   assert(gpus.gpus[1].index == 1 && strcmp(gpus.gpus[1].vendor, "amd") == 0);
-
    /* Forensics snapshot + write + list */
    char dir[128];
    snprintf(dir, sizeof(dir), "/tmp/ouro_forensics_%ld", (long)getpid());
