@@ -10,8 +10,8 @@
 #include <string.h>
 
 #ifdef _WIN32
-#include <tlhelp32.h>
 #include <windows.h>
+#include <tlhelp32.h>
 
 const char *ouro_home_dir(void)
 {
