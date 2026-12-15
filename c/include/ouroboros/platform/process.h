@@ -3,7 +3,12 @@
 #define OUROBOROS_PLATFORM_PROCESS_H 1
 
 #include <stddef.h>
+#ifdef _WIN32
+typedef int ouro_pid_t;
+#else
 #include <sys/types.h>
+typedef pid_t ouro_pid_t;
+#endif
 
 #ifdef __cplusplus
 extern "C"
@@ -15,9 +20,9 @@ extern "C"
    typedef int (*ouro_process_cancel_fn_t)(void *ctx);
    typedef void (*ouro_signal_handler_t)(int signum);
 
-   /* Double-fork daemon spawn (detached, stdio -> /dev/null).
-    * Returns intermediate child PID (>0) on success, -1 on error. */
-   pid_t ouro_spawn_daemon(const char *const argv[]);
+   /* Double-fork daemon spawn (detached, stdio -> /dev/null on POSIX; DETACHED_PROCESS on Windows).
+    * Returns child PID (>0) on success, -1 on error. */
+   ouro_pid_t ouro_spawn_daemon(const char *const argv[]);
 
    /* Run |cmd| via /bin/sh -c and capture combined stdout/stderr.
     * |out| is heap-allocated and NUL-terminated (caller frees).
@@ -33,6 +38,7 @@ extern "C"
    int ouro_exec_pipe(const char *cmd, const char *input, size_t input_len, char **out,
                       size_t *out_len, int timeout_ms);
 
+#ifndef _WIN32
    /* Run |argv| directly (no shell) with optional |cwd|, replacement |envp|,
     * optional inherited fd dup2'd to |target_fd|, bounded |max_out|, and
     * optional wall-clock |timeout_ms|.
@@ -40,6 +46,7 @@ extern "C"
    int ouro_exec_capture_argv(const char *const argv[], const char *cwd, char *const envp[],
                               char **out_buf, size_t max_out, int timeout_ms, int inherit_fd,
                               int target_fd);
+#endif
 
    /* Full path of the current executable (/proc/self/exe on Linux,
     * _NSGetExecutablePath on macOS). Returns 0 or -1. */

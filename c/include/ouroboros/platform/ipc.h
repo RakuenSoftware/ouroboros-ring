@@ -2,19 +2,33 @@
 #ifndef OUROBOROS_PLATFORM_IPC_H
 #define OUROBOROS_PLATFORM_IPC_H 1
 
+#ifndef _WIN32
 #include <sys/types.h>
+#endif
 
 #ifdef __cplusplus
 extern "C"
 {
 #endif
 
+#ifdef _WIN32
+   typedef struct
+   {
+      unsigned long uid;
+      unsigned long gid;
+      unsigned long pid;
+   } ouro_peer_cred_t;
+#else
+#ifndef _WIN32
+#include <sys/types.h>
+#endif
    typedef struct
    {
       uid_t uid;
       gid_t gid;
       pid_t pid; /* 0 where the OS does not report it (macOS) */
    } ouro_peer_cred_t;
+#endif
 
    /* Create a non-blocking listening socket at path (parent directory created,
     * socket mode 0600). Returns the fd, or -1. */
