@@ -5,5 +5,5 @@ includedir=${prefix}/@CMAKE_INSTALL_INCLUDEDIR@
 Name: ouroboros-codec
 Description: Ouroboros codec primitives (strict/compat Base64)
 Version: @PROJECT_VERSION@
-Libs: -L${libdir} -louroboros-codec
+Libs: -L${libdir} -louroboros-codec @OURO_CODEC_PC_LIBS@
 Cflags: -I${includedir}
