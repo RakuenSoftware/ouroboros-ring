@@ -51,6 +51,13 @@ static inline uint16_t ouro_resolver_get_u16(const unsigned char *p)
     return (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
 }
 
+#ifndef _WIN32
+/* Entry point for an out-of-process DNS resolver helper binary.
+ * Reads one binary ARSQ request from stdin, resolves via getaddrinfo(),
+ * writes one ARSP response to stdout, and returns an exit code (0=ok, 2=proto, 3=io). */
+int ouro_dns_resolver_main(void);
+#endif
+
 #ifdef __cplusplus
 }
 #endif
