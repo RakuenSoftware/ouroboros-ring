@@ -13,8 +13,7 @@ static void echo_handler(int fd, const char *peer_ip, void *ctx)
     int *hits = (int *)ctx;
     char buf[32];
     ssize_t n = read(fd, buf, sizeof(buf));
-    if (n > 0) {
-        (void)write(fd, buf, (size_t)n);
+    if (n > 0 && write(fd, buf, (size_t)n) == n) {
         if (hits)
             (*hits)++;
     }
