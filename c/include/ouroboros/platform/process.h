@@ -24,6 +24,13 @@ extern "C"
     * Returns child PID (>0) on success, -1 on error. */
    ouro_pid_t ouro_spawn_daemon(const char *const argv[]);
 
+#ifndef _WIN32
+   /* Double-fork detached shell command (/bin/sh -c cmd) with setsid() and
+    * stdio redirected to /dev/null. Reaps intermediate child immediately so no
+    * zombie is left behind. Returns 0 on fork success, -1 on error. */
+   int ouro_spawn_detached_shell(const char *cmd);
+#endif
+
    /* Run |cmd| via /bin/sh -c and capture combined stdout/stderr.
     * |out| is heap-allocated and NUL-terminated (caller frees).
     * |timeout_ms| <= 0 means no timeout.

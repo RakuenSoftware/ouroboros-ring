@@ -598,3 +598,34 @@ int ouro_signal_send_term(int pid)
 {
    return kill(pid, SIGTERM);
 }
+
+int ouro_spawn_detached_shell(const char *cmd)
+{
+   if (!cmd || !cmd[0])
+      return -1;
+   pid_t pid = fork();
+   if (pid < 0)
+      return -1;
+   if (pid > 0)
+   {
+      waitpid(pid, NULL, 0);
+      return 0;
+   }
+   pid_t worker = fork();
+   if (worker < 0)
+      _exit(1);
+   if (worker > 0)
+      _exit(0);
+   setsid();
+   int devnull = open("/dev/null", O_RDWR);
+   if (devnull >= 0)
+   {
+      dup2(devnull, STDIN_FILENO);
+      dup2(devnull, STDOUT_FILENO);
+      dup2(devnull, STDERR_FILENO);
+      if (devnull > STDERR_FILENO)
+         close(devnull);
+   }
+   execl("/bin/sh", "sh", "-c", cmd, (char *)NULL);
+   _exit(127);
+}
