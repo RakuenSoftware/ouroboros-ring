@@ -639,7 +639,8 @@ static int g_sync_pipe[2] = {-1, -1};
 static void sync_parent_signal(void)
 {
    char c = 'r';
-   (void)write(g_sync_pipe[1], &c, 1);
+   ssize_t wr = write(g_sync_pipe[1], &c, 1);
+   (void)wr;
    close(g_sync_pipe[1]);
    g_sync_pipe[1] = -1;
 }
@@ -647,7 +648,8 @@ static void sync_parent_signal(void)
 static void sync_child_wait(void)
 {
    char c;
-   (void)read(g_sync_pipe[0], &c, 1);
+   ssize_t rd = read(g_sync_pipe[0], &c, 1);
+   (void)rd;
    close(g_sync_pipe[0]);
    g_sync_pipe[0] = -1;
 }
@@ -792,13 +794,15 @@ static pid_t sandbox_exec_internal(const ouro_sandbox_config_t *cfg, const char 
           * new userns to map) and releases us, instead of blocking on a readiness
           * byte that never comes. */
          char unshared = '0';
-         (void)write(ready_pipe[1], &unshared, 1);
+         ssize_t wr = write(ready_pipe[1], &unshared, 1);
+         (void)wr;
          close(ready_pipe[1]);
          sync_child_wait();
          if (require_isolation)
          {
             char failed = '0';
-            (void)write(setup_pipe[1], &failed, 1);
+            ssize_t wr2 = write(setup_pipe[1], &failed, 1);
+            (void)wr2;
             _exit(126);
          }
          /* Fall back: just exec without namespaces */
@@ -817,7 +821,8 @@ static pid_t sandbox_exec_internal(const ouro_sandbox_config_t *cfg, const char 
        * our uid/gid maps, then wait for it to finish. */
       {
          char unshared = '1';
-         (void)write(ready_pipe[1], &unshared, 1);
+         ssize_t wr = write(ready_pipe[1], &unshared, 1);
+         (void)wr;
          close(ready_pipe[1]);
       }
 
@@ -832,7 +837,8 @@ static pid_t sandbox_exec_internal(const ouro_sandbox_config_t *cfg, const char 
             if (require_isolation)
             {
                char failed = '0';
-               (void)write(setup_pipe[1], &failed, 1);
+               ssize_t wr = write(setup_pipe[1], &failed, 1);
+               (void)wr;
                _exit(126);
             }
          }
@@ -841,7 +847,8 @@ static pid_t sandbox_exec_internal(const ouro_sandbox_config_t *cfg, const char 
       if (require_isolation)
       {
          char ok = '1';
-         (void)write(setup_pipe[1], &ok, 1);
+         ssize_t wr = write(setup_pipe[1], &ok, 1);
+         (void)wr;
          close(setup_pipe[1]);
       }
 

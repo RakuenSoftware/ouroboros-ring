@@ -31,7 +31,11 @@ extern "C"
    /* Parse "error" | "warn" | "info" | "debug" (case-insensitive). Returns 0 or -1. */
    int ouro_log_parse_level(const char *str, ouro_log_level_t *out);
 
-   void ouro_logv(ouro_log_level_t level, const char *module, const char *fmt, va_list ap);
+   void ouro_logv(ouro_log_level_t level, const char *module, const char *fmt, va_list ap)
+#if defined(__GNUC__) || defined(__clang__)
+       __attribute__((format(printf, 3, 0)))
+#endif
+       ;
    void ouro_log(ouro_log_level_t level, const char *module, const char *fmt, ...)
 #if defined(__GNUC__) || defined(__clang__)
        __attribute__((format(printf, 3, 4)))
