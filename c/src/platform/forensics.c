@@ -1,4 +1,5 @@
 #include "ouroboros/platform/forensics.h"
+#include "ouroboros/platform/path.h"
 
 #include <ctype.h>
 #include <dirent.h>
@@ -27,33 +28,12 @@ void ouro_forensics_configure(const char *env_var, const char *home_rel_subdir)
 
 static int mkdir_p(const char *path)
 {
-   if (!path || !path[0])
-      return -1;
-   char tmp[4096];
-   int wn = snprintf(tmp, sizeof(tmp), "%s", path);
-   if (wn <= 0 || (size_t)wn >= sizeof(tmp))
-      return -1;
-   size_t len = (size_t)wn;
-   if (tmp[len - 1] == '/')
-      tmp[len - 1] = '\0';
-
-   for (char *p = tmp + 1; *p; p++)
-   {
-      if (*p != '/')
-         continue;
-      *p = '\0';
-      if (mkdir(tmp, 0700) != 0 && errno != EEXIST)
-         return -1;
-      *p = '/';
-   }
-   if (mkdir(tmp, 0700) != 0 && errno != EEXIST)
-      return -1;
-   return 0;
+   return ouro_mkdir_p(path, 0700);
 }
 
 const char *ouro_forensics_dir(void)
 {
-   static char path[4096];
+   static _Thread_local char path[4096];
    const char *override = g_env_var[0] ? getenv(g_env_var) : NULL;
    if (override && override[0])
    {

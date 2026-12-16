@@ -56,6 +56,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define OURO_RING_MAGIC 0x474e4952u /* "RING" */
 
 /* Indices sit on separate cache lines. Producer and consumer write different
@@ -171,5 +175,9 @@ uint64_t ouro_ring_count(const ouro_ring_t *r);
 uint32_t ouro_ring_capacity(const ouro_ring_t *r);
 
 const char *ouro_ring_result_name(ouro_ring_result_t r);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* OUROBOROS_RING_H */

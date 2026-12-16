@@ -20,8 +20,14 @@ typedef struct {
     size_t len;
 } ouro_runtime_secret_entry_t;
 
-static ouro_runtime_secret_entry_t g_entries[OURO_RUNTIME_SECRET_MAX];
-static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
+struct ouro_runtime_secret_store {
+    ouro_runtime_secret_entry_t entries[OURO_RUNTIME_SECRET_MAX];
+    pthread_mutex_t lock;
+};
+
+static struct ouro_runtime_secret_store g_default_store = {
+    .lock = PTHREAD_MUTEX_INITIALIZER,
+};
 
 void ouro_runtime_secret_wipe(void *ptr, size_t len)
 {
@@ -40,9 +46,34 @@ static void secret_free(ouro_runtime_secret_entry_t *entry)
     memset(entry, 0, sizeof(*entry));
 }
 
-int ouro_runtime_secret_store(const char *name, const char *value)
+ouro_runtime_secret_store_t *ouro_runtime_secret_store_create(void)
 {
-    if (!name || !name[0] || !value || !value[0] ||
+    ouro_runtime_secret_store_t *s = calloc(1, sizeof(*s));
+    if (!s)
+        return NULL;
+    if (pthread_mutex_init(&s->lock, NULL) != 0) {
+        free(s);
+        return NULL;
+    }
+    return s;
+}
+
+void ouro_runtime_secret_store_destroy(ouro_runtime_secret_store_t *store)
+{
+    if (!store)
+        return;
+    pthread_mutex_lock(&store->lock);
+    for (int i = 0; i < OURO_RUNTIME_SECRET_MAX; i++)
+        secret_free(&store->entries[i]);
+    pthread_mutex_unlock(&store->lock);
+    pthread_mutex_destroy(&store->lock);
+    free(store);
+}
+
+int ouro_runtime_secret_store_put(ouro_runtime_secret_store_t *store, const char *name,
+                                  const char *value)
+{
+    if (!store || !name || !name[0] || !value || !value[0] ||
         strlen(name) >= OURO_RUNTIME_SECRET_NAME_MAX)
         return -1;
     size_t len = strlen(value);
@@ -58,18 +89,18 @@ int ouro_runtime_secret_store(const char *name, const char *value)
     (void)madvise(copy, len + 1, MADV_DONTDUMP);
 #endif
 
-    pthread_mutex_lock(&g_lock);
+    pthread_mutex_lock(&store->lock);
     ouro_runtime_secret_entry_t *slot = NULL;
     for (int i = 0; i < OURO_RUNTIME_SECRET_MAX; i++) {
-        if (g_entries[i].value && strcmp(g_entries[i].name, name) == 0) {
-            slot = &g_entries[i];
+        if (store->entries[i].value && strcmp(store->entries[i].name, name) == 0) {
+            slot = &store->entries[i];
             break;
         }
-        if (!slot && !g_entries[i].value)
-            slot = &g_entries[i];
+        if (!slot && !store->entries[i].value)
+            slot = &store->entries[i];
     }
     if (!slot) {
-        pthread_mutex_unlock(&g_lock);
+        pthread_mutex_unlock(&store->lock);
         ouro_runtime_secret_wipe(copy, len);
         (void)munlock(copy, len + 1);
         free(copy);
@@ -79,65 +110,93 @@ int ouro_runtime_secret_store(const char *name, const char *value)
     snprintf(slot->name, sizeof(slot->name), "%s", name);
     slot->value = copy;
     slot->len = len;
-    pthread_mutex_unlock(&g_lock);
+    pthread_mutex_unlock(&store->lock);
     return 0;
 }
 
-int ouro_runtime_secret_get(const char *name, char *out, size_t out_len)
+int ouro_runtime_secret_store_get(ouro_runtime_secret_store_t *store, const char *name, char *out,
+                                  size_t out_len)
 {
     if (out && out_len)
         out[0] = '\0';
-    if (!name || !out || out_len == 0)
+    if (!store || !name || !out || out_len == 0)
         return 0;
     int found = 0;
-    pthread_mutex_lock(&g_lock);
+    pthread_mutex_lock(&store->lock);
     for (int i = 0; i < OURO_RUNTIME_SECRET_MAX; i++) {
-        if (g_entries[i].value && strcmp(g_entries[i].name, name) == 0) {
-            if (g_entries[i].len < out_len) {
-                memcpy(out, g_entries[i].value, g_entries[i].len + 1);
+        if (store->entries[i].value && strcmp(store->entries[i].name, name) == 0) {
+            if (store->entries[i].len < out_len) {
+                memcpy(out, store->entries[i].value, store->entries[i].len + 1);
                 found = 1;
             }
             break;
         }
     }
-    pthread_mutex_unlock(&g_lock);
+    pthread_mutex_unlock(&store->lock);
     return found;
 }
 
-int ouro_runtime_secret_has(const char *name)
+int ouro_runtime_secret_store_has(ouro_runtime_secret_store_t *store, const char *name)
 {
-    if (!name)
+    if (!store || !name)
         return 0;
     int found = 0;
-    pthread_mutex_lock(&g_lock);
+    pthread_mutex_lock(&store->lock);
     for (int i = 0; i < OURO_RUNTIME_SECRET_MAX; i++) {
-        if (g_entries[i].value && strcmp(g_entries[i].name, name) == 0) {
+        if (store->entries[i].value && strcmp(store->entries[i].name, name) == 0) {
             found = 1;
             break;
         }
     }
-    pthread_mutex_unlock(&g_lock);
+    pthread_mutex_unlock(&store->lock);
     return found;
+}
+
+void ouro_runtime_secret_store_remove(ouro_runtime_secret_store_t *store, const char *name)
+{
+    if (!store || !name)
+        return;
+    pthread_mutex_lock(&store->lock);
+    for (int i = 0; i < OURO_RUNTIME_SECRET_MAX; i++) {
+        if (store->entries[i].value && strcmp(store->entries[i].name, name) == 0) {
+            secret_free(&store->entries[i]);
+            break;
+        }
+    }
+    pthread_mutex_unlock(&store->lock);
+}
+
+void ouro_runtime_secret_store_clear(ouro_runtime_secret_store_t *store)
+{
+    if (!store)
+        return;
+    pthread_mutex_lock(&store->lock);
+    for (int i = 0; i < OURO_RUNTIME_SECRET_MAX; i++)
+        secret_free(&store->entries[i]);
+    pthread_mutex_unlock(&store->lock);
+}
+
+int ouro_runtime_secret_store(const char *name, const char *value)
+{
+    return ouro_runtime_secret_store_put(&g_default_store, name, value);
+}
+
+int ouro_runtime_secret_get(const char *name, char *out, size_t out_len)
+{
+    return ouro_runtime_secret_store_get(&g_default_store, name, out, out_len);
+}
+
+int ouro_runtime_secret_has(const char *name)
+{
+    return ouro_runtime_secret_store_has(&g_default_store, name);
 }
 
 void ouro_runtime_secret_remove(const char *name)
 {
-    if (!name)
-        return;
-    pthread_mutex_lock(&g_lock);
-    for (int i = 0; i < OURO_RUNTIME_SECRET_MAX; i++) {
-        if (g_entries[i].value && strcmp(g_entries[i].name, name) == 0) {
-            secret_free(&g_entries[i]);
-            break;
-        }
-    }
-    pthread_mutex_unlock(&g_lock);
+    ouro_runtime_secret_store_remove(&g_default_store, name);
 }
 
 void ouro_runtime_secret_clear(void)
 {
-    pthread_mutex_lock(&g_lock);
-    for (int i = 0; i < OURO_RUNTIME_SECRET_MAX; i++)
-        secret_free(&g_entries[i]);
-    pthread_mutex_unlock(&g_lock);
+    ouro_runtime_secret_store_clear(&g_default_store);
 }

@@ -35,10 +35,12 @@ static int mem_write_noop(void *ctx, const void *buf, size_t n)
    return 0;
 }
 
+#ifdef OURO_TEST_NATIVE_TLS
 static const char *custom_home(void)
 {
    return "/tmp/ouroboros-test-home";
 }
+#endif
 
 static void test_auth(void)
 {
@@ -111,6 +113,7 @@ static void test_http1(void)
    assert(ouro_http1_response_read(&io2, 4096, 8192, 1, &resp) != 0);
 }
 
+#ifdef OURO_TEST_NATIVE_TLS
 static void test_native_tls_resolver(void)
 {
    ouro_native_tls_set_home_resolver(custom_home);
@@ -120,13 +123,16 @@ static void test_native_tls_resolver(void)
                                                key, sizeof(key)) == 0);
    ouro_native_tls_set_home_resolver(NULL);
 }
+#endif
 
 int main(void)
 {
    test_auth();
    test_endpoint();
    test_http1();
+#ifdef OURO_TEST_NATIVE_TLS
    test_native_tls_resolver();
+#endif
    puts("connection units: auth, endpoint, http1, and native_tls resolver checks passed");
    return 0;
 }

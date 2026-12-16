@@ -4,6 +4,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define OURO_ATTACH_REQ_MAGIC   0x51524241u /* "ABRQ" */
 #define OURO_ATTACH_REPLY_MAGIC 0x50524241u /* "ABRP" */
 
@@ -82,5 +86,9 @@ _Static_assert(sizeof(ouro_attach_reply_t) == 48, "attach reply size is in layou
 /* max_fds may be up to OURO_ATTACH_FDS_MAX. */
 int ouro_fd_send(int sock, const void *payload, size_t len, const int *fds, int n);
 long ouro_fd_recv(int sock, void *payload, size_t len, int *fds, int max_fds, int *n_out);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

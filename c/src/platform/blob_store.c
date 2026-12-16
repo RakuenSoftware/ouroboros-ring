@@ -1,5 +1,6 @@
 /* blob_store.c: content-addressed SHA-256 sharded POSIX filesystem blob store. */
 #include "ouroboros/platform/blob_store.h"
+#include "ouroboros/platform/random.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -66,12 +67,15 @@ int ouro_blob_store_put_hex(const char *root, const char *sha_hex, const void *b
     if (access(final, F_OK) == 0)
         return 0;
 
-    char tmp[4300];
-    int tn = snprintf(tmp, sizeof(tmp), "%s.tmp.%d", final, (int)getpid());
+    char rand_hex[17] = {0};
+    if (ouro_random_hex(rand_hex, 16) != 0)
+        return -1;
+    char tmp[4320];
+    int tn = snprintf(tmp, sizeof(tmp), "%s.tmp.%d.%s", final, (int)getpid(), rand_hex);
     if (tn <= 0 || (size_t)tn >= sizeof(tmp))
         return -1;
 
-    int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL, 0600);
     if (fd < 0)
         return -1;
     size_t off = 0;

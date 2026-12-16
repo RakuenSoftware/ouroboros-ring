@@ -1,15 +1,10 @@
-#include "ouroboros/audit/witness.h"
+#include "witness_internal.h"
 
 #include <openssl/sha.h>
 #include <stdlib.h>
 #include <string.h>
 
 #define OFFLINE_MAX_ITEMS (1u * 1024u * 1024u)
-
-static const ouro_witness_profile_t *use_prof(const ouro_witness_profile_t *p)
-{
-    return p ? p : ouro_witness_profile_default();
-}
 
 typedef struct {
     ouro_witness_record_t *v;

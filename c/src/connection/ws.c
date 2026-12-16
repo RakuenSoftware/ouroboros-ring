@@ -25,19 +25,7 @@
 
 static int ws_write_all(int fd, const char *buf, size_t len)
 {
-    size_t sent = 0;
-    while (sent < len) {
-        ssize_t w = write(fd, buf + sent, len - sent);
-        if (w < 0) {
-            if (errno == EINTR)
-                continue;
-            return -1;
-        }
-        if (w == 0)
-            return -1;
-        sent += (size_t)w;
-    }
-    return 0;
+    return ouro_socket_write_all(fd, buf, len) == 0 ? 0 : -1;
 }
 
 static int header_value(const char *buf, const char *name, char *out, size_t cap)

@@ -14,6 +14,10 @@
 
 #include <ouroboros/module_protocol.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef struct
 {
    uint32_t event_kind;
@@ -80,5 +84,9 @@ int ouro_module_process_run(const ouro_module_process_config_t *config);
 
 /* Request an orderly stop without a process signal (also useful in tests). */
 void ouro_module_process_stop(void);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* OUROBOROS_MODULE_RUNTIME_H */

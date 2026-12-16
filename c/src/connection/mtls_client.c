@@ -1,4 +1,5 @@
 #include "ouroboros/connection/mtls_client.h"
+#include "ouroboros/connection/server_tls.h"
 #include "ouroboros/connection/socket.h"
 #include "ouroboros/connection/tls_openssl.h"
 
@@ -22,24 +23,12 @@ struct ouro_mtls_conn {
     char host[256];
 };
 
-static int exact_cert_eku(X509 *cert, int required_nid)
-{
-    int pos = cert ? X509_get_ext_by_NID(cert, NID_ext_key_usage, -1) : -1;
-    if (pos < 0 || X509_get_ext_by_NID(cert, NID_ext_key_usage, pos) >= 0)
-        return 0;
-    EXTENDED_KEY_USAGE *eku = X509_get_ext_d2i(cert, NID_ext_key_usage, NULL, NULL);
-    int ok = eku && sk_ASN1_OBJECT_num(eku) == 1 &&
-             OBJ_obj2nid(sk_ASN1_OBJECT_value(eku, 0)) == required_nid;
-    EXTENDED_KEY_USAGE_free(eku);
-    return ok;
-}
-
 int ouro_mtls_cert_has_exact_role(const char *cert_pem, int server_role)
 {
     BIO *bio = cert_pem ? BIO_new_mem_buf(cert_pem, -1) : NULL;
     X509 *cert = bio ? PEM_read_bio_X509(bio, NULL, NULL, NULL) : NULL;
     BIO_free(bio);
-    int ok = exact_cert_eku(cert, server_role ? NID_server_auth : NID_client_auth);
+    int ok = ouro_tls_cert_has_exact_eku(cert, server_role ? NID_server_auth : NID_client_auth);
     X509_free(cert);
     return ok;
 }
@@ -50,7 +39,7 @@ static int verify_leaf_eku(int preverify_ok, X509_STORE_CTX *store, int required
         return 0;
     if (X509_STORE_CTX_get_error_depth(store) != 0)
         return 1;
-    if (exact_cert_eku(X509_STORE_CTX_get_current_cert(store), required_nid))
+    if (ouro_tls_cert_has_exact_eku(X509_STORE_CTX_get_current_cert(store), required_nid))
         return 1;
     X509_STORE_CTX_set_error(store, X509_V_ERR_INVALID_PURPOSE);
     return 0;

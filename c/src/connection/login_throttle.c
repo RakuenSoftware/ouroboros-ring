@@ -5,6 +5,7 @@
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
@@ -19,30 +20,41 @@ typedef struct {
     int fails;
 } lt_slot_t;
 
-static lt_slot_t g_peer[OURO_LT_SLOTS];
-static lt_slot_t g_user[OURO_LT_SLOTS];
-static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
+struct ouro_login_throttle {
+    lt_slot_t peer[OURO_LT_SLOTS];
+    lt_slot_t user[OURO_LT_SLOTS];
+    pthread_mutex_t lock;
+    uint64_t seed;
+    int seed_initialized;
+};
+
+static struct ouro_login_throttle g_default_throttle = {
+    .lock = PTHREAD_MUTEX_INITIALIZER,
+};
 static _Thread_local char g_peer_ip[64];
 
-static uint64_t g_seed = 0;
-static pthread_once_t g_seed_once = PTHREAD_ONCE_INIT;
-
-static void seed_init(void)
+static uint64_t generate_seed(const void *addr)
 {
+    uint64_t s = 0;
     FILE *f = fopen("/dev/urandom", "rb");
     if (f) {
-        if (fread(&g_seed, 1, sizeof(g_seed), f) != sizeof(g_seed))
-            g_seed = 0;
+        if (fread(&s, 1, sizeof(s), f) != sizeof(s))
+            s = 0;
         fclose(f);
     }
-    if (!g_seed)
-        g_seed = (uint64_t)(uintptr_t)&g_seed ^ ((uint64_t)getpid() << 32) ^ (uint64_t)time(NULL);
+    if (!s)
+        s = (uint64_t)(uintptr_t)addr ^ ((uint64_t)getpid() << 32) ^ (uint64_t)time(NULL);
+    return s;
 }
 
-static uint64_t hash_key(const char *prefix, const char *s)
+/* Caller must hold lt->lock. */
+static uint64_t hash_key_locked(ouro_login_throttle_t *lt, const char *prefix, const char *s)
 {
-    pthread_once(&g_seed_once, seed_init);
-    uint64_t h = 1469598103934665603ULL ^ g_seed;
+    if (!lt->seed_initialized) {
+        lt->seed = generate_seed(lt);
+        lt->seed_initialized = 1;
+    }
+    uint64_t h = 1469598103934665603ULL ^ lt->seed;
     for (const char *p = prefix; *p; ++p)
         h = (h ^ (unsigned char)*p) * 1099511628211ULL;
     for (const char *p = s; *p; ++p)
@@ -166,9 +178,100 @@ static void clear_one(lt_slot_t *table, uint64_t key)
     }
 }
 
-static const char *peer_or_unknown(void)
+static const char *normalize_peer(const char *peer_ip)
 {
-    return g_peer_ip[0] ? g_peer_ip : "<unknown-peer>";
+    return (peer_ip && peer_ip[0]) ? peer_ip : "<unknown-peer>";
+}
+
+static int64_t sane_now(int64_t now)
+{
+    return now < 0 ? 0 : now;
+}
+
+ouro_login_throttle_t *ouro_login_throttle_create(void)
+{
+    ouro_login_throttle_t *lt = calloc(1, sizeof(*lt));
+    if (!lt)
+        return NULL;
+    if (pthread_mutex_init(&lt->lock, NULL) != 0) {
+        free(lt);
+        return NULL;
+    }
+    lt->seed = generate_seed(lt);
+    lt->seed_initialized = 1;
+    return lt;
+}
+
+void ouro_login_throttle_destroy(ouro_login_throttle_t *lt)
+{
+    if (!lt)
+        return;
+    pthread_mutex_destroy(&lt->lock);
+    free(lt);
+}
+
+int ouro_login_throttle_inst_check(ouro_login_throttle_t *lt, const char *peer_ip,
+                                   const char *username, int64_t now)
+{
+    if (!lt)
+        return 0;
+    if (!username)
+        username = "";
+    now = sane_now(now);
+    pthread_mutex_lock(&lt->lock);
+    int a = check_one(lt->peer, hash_key_locked(lt, "peer:", normalize_peer(peer_ip)), now);
+    int b = check_one(lt->user, hash_key_locked(lt, "user:", username), now);
+    pthread_mutex_unlock(&lt->lock);
+    return a > b ? a : b;
+}
+
+void ouro_login_throttle_inst_record_failure(ouro_login_throttle_t *lt, const char *peer_ip,
+                                             const char *username, int64_t now)
+{
+    if (!lt)
+        return;
+    if (!username)
+        username = "";
+    now = sane_now(now);
+    pthread_mutex_lock(&lt->lock);
+    fail_one(lt->peer, hash_key_locked(lt, "peer:", normalize_peer(peer_ip)), now);
+    fail_one(lt->user, hash_key_locked(lt, "user:", username), now);
+    pthread_mutex_unlock(&lt->lock);
+}
+
+void ouro_login_throttle_inst_record_success(ouro_login_throttle_t *lt, const char *peer_ip,
+                                             const char *username)
+{
+    if (!lt)
+        return;
+    if (!username)
+        username = "";
+    pthread_mutex_lock(&lt->lock);
+    clear_one(lt->peer, hash_key_locked(lt, "peer:", normalize_peer(peer_ip)));
+    clear_one(lt->user, hash_key_locked(lt, "user:", username));
+    pthread_mutex_unlock(&lt->lock);
+}
+
+void ouro_login_throttle_inst_reset(ouro_login_throttle_t *lt)
+{
+    if (!lt)
+        return;
+    pthread_mutex_lock(&lt->lock);
+    memset(lt->peer, 0, sizeof(lt->peer));
+    memset(lt->user, 0, sizeof(lt->user));
+    pthread_mutex_unlock(&lt->lock);
+}
+
+void ouro_login_throttle_inst_set_seed_for_test(ouro_login_throttle_t *lt, uint64_t seed)
+{
+    if (!lt)
+        return;
+    pthread_mutex_lock(&lt->lock);
+    lt->seed = seed;
+    lt->seed_initialized = 1;
+    memset(lt->peer, 0, sizeof(lt->peer));
+    memset(lt->user, 0, sizeof(lt->user));
+    pthread_mutex_unlock(&lt->lock);
 }
 
 void ouro_login_throttle_set_peer(const char *peer_ip)
@@ -181,58 +284,27 @@ int ouro_login_throttle_peer_is_loopback(void)
     return g_peer_ip[0] ? ouro_host_is_loopback(g_peer_ip) : 0;
 }
 
-static int64_t sane_now(int64_t now)
-{
-    return now < 0 ? 0 : now;
-}
-
 int ouro_login_throttle_check(const char *username, int64_t now)
 {
-    if (!username)
-        username = "";
-    now = sane_now(now);
-    pthread_mutex_lock(&g_lock);
-    int a = check_one(g_peer, hash_key("peer:", peer_or_unknown()), now);
-    int b = check_one(g_user, hash_key("user:", username), now);
-    pthread_mutex_unlock(&g_lock);
-    return a > b ? a : b;
+    return ouro_login_throttle_inst_check(&g_default_throttle, g_peer_ip, username, now);
 }
 
 void ouro_login_throttle_record_failure(const char *username, int64_t now)
 {
-    if (!username)
-        username = "";
-    now = sane_now(now);
-    pthread_mutex_lock(&g_lock);
-    fail_one(g_peer, hash_key("peer:", peer_or_unknown()), now);
-    fail_one(g_user, hash_key("user:", username), now);
-    pthread_mutex_unlock(&g_lock);
+    ouro_login_throttle_inst_record_failure(&g_default_throttle, g_peer_ip, username, now);
 }
 
 void ouro_login_throttle_record_success(const char *username)
 {
-    if (!username)
-        username = "";
-    pthread_mutex_lock(&g_lock);
-    clear_one(g_peer, hash_key("peer:", peer_or_unknown()));
-    clear_one(g_user, hash_key("user:", username));
-    pthread_mutex_unlock(&g_lock);
+    ouro_login_throttle_inst_record_success(&g_default_throttle, g_peer_ip, username);
 }
 
 void ouro_login_throttle_reset(void)
 {
-    pthread_mutex_lock(&g_lock);
-    memset(g_peer, 0, sizeof(g_peer));
-    memset(g_user, 0, sizeof(g_user));
-    pthread_mutex_unlock(&g_lock);
+    ouro_login_throttle_inst_reset(&g_default_throttle);
 }
 
 void ouro_login_throttle_set_seed_for_test(uint64_t seed)
 {
-    pthread_once(&g_seed_once, seed_init);
-    pthread_mutex_lock(&g_lock);
-    g_seed = seed;
-    memset(g_peer, 0, sizeof(g_peer));
-    memset(g_user, 0, sizeof(g_user));
-    pthread_mutex_unlock(&g_lock);
+    ouro_login_throttle_inst_set_seed_for_test(&g_default_throttle, seed);
 }

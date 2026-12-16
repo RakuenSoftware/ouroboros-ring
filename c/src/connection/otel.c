@@ -209,6 +209,86 @@ void ouro_otel_span_end(ouro_otel_span_t *span, int error)
    ouro_otel_span_enqueue(span);
 }
 
+static int otel_append_raw(char **buf, size_t *len, size_t *cap, const char *s, size_t n)
+{
+   if (*len + n + 1 >= *cap)
+   {
+      size_t nc = *cap + n + 512;
+      char *nb = realloc(*buf, nc);
+      if (!nb)
+         return 0;
+      *buf = nb;
+      *cap = nc;
+   }
+   memcpy(*buf + *len, s, n);
+   *len += n;
+   (*buf)[*len] = '\0';
+   return 1;
+}
+
+static int otel_append_json_str(char **buf, size_t *len, size_t *cap, const char *s)
+{
+   if (!s)
+      return 1;
+   for (const unsigned char *p = (const unsigned char *)s; *p; p++)
+   {
+      char esc[8];
+      size_t en = 0;
+      switch (*p)
+      {
+      case '"':
+         esc[0] = '\\';
+         esc[1] = '"';
+         en = 2;
+         break;
+      case '\\':
+         esc[0] = '\\';
+         esc[1] = '\\';
+         en = 2;
+         break;
+      case '\b':
+         esc[0] = '\\';
+         esc[1] = 'b';
+         en = 2;
+         break;
+      case '\f':
+         esc[0] = '\\';
+         esc[1] = 'f';
+         en = 2;
+         break;
+      case '\n':
+         esc[0] = '\\';
+         esc[1] = 'n';
+         en = 2;
+         break;
+      case '\r':
+         esc[0] = '\\';
+         esc[1] = 'r';
+         en = 2;
+         break;
+      case '\t':
+         esc[0] = '\\';
+         esc[1] = 't';
+         en = 2;
+         break;
+      default:
+         if (*p < 0x20)
+         {
+            en = (size_t)snprintf(esc, sizeof(esc), "\\u%04x", (unsigned)*p);
+         }
+         else
+         {
+            esc[0] = (char)*p;
+            en = 1;
+         }
+         break;
+      }
+      if (!otel_append_raw(buf, len, cap, esc, en))
+         return 0;
+   }
+   return 1;
+}
+
 static int append_span_json(char **buf, size_t *cap, size_t *len, const ouro_otel_span_t *s)
 {
    const size_t CHUNK = 4096;
@@ -270,70 +350,38 @@ static int append_span_json(char **buf, size_t *cap, size_t *len, const ouro_ote
       *len += n;
    }
 
-   n = (size_t)snprintf(tmp, sizeof(tmp),
-                        ",\"name\":\"%s\",\"kind\":1"
-                        ",\"startTimeUnixNano\":\"%llu\""
-                        ",\"endTimeUnixNano\":\"%llu\"",
-                        s->name, s->start_ns, s->end_ns);
-   if (*len + n + 1 >= *cap)
-   {
-      size_t nc = *cap + n + 512;
-      char *nb = realloc(*buf, nc);
-      if (!nb)
-         return 0;
-      *buf = nb;
-      *cap = nc;
-   }
-   memcpy(*buf + *len, tmp, n);
-   *len += n;
+   if (!otel_append_raw(buf, len, cap, ",\"name\":\"", 9) ||
+       !otel_append_json_str(buf, len, cap, s->name))
+      return 0;
 
-   n = (size_t)snprintf(tmp, sizeof(tmp), ",\"status\":{\"code\":%d}", s->status_code);
-   memcpy(*buf + *len, tmp, n);
-   *len += n;
+   n = (size_t)snprintf(tmp, sizeof(tmp),
+                        "\",\"kind\":1"
+                        ",\"startTimeUnixNano\":\"%llu\""
+                        ",\"endTimeUnixNano\":\"%llu\""
+                        ",\"status\":{\"code\":%d}",
+                        s->start_ns, s->end_ns, s->status_code);
+   if (!otel_append_raw(buf, len, cap, tmp, n))
+      return 0;
 
    if (s->attr_count > 0)
    {
-      if (*len + 64 >= *cap)
-      {
-         size_t nc = *cap + 1024;
-         char *nb = realloc(*buf, nc);
-         if (!nb)
-            return 0;
-         *buf = nb;
-         *cap = nc;
-      }
-      memcpy(*buf + *len, ",\"attributes\":[", 15);
-      *len += 15;
+      if (!otel_append_raw(buf, len, cap, ",\"attributes\":[", 15))
+         return 0;
 
       for (int i = 0; i < s->attr_count; i++)
       {
-         char attr[640];
-         n = (size_t)snprintf(attr, sizeof(attr),
-                              "%s{\"key\":\"%s\",\"value\":{\"stringValue\":\"%s\"}}", i ? "," : "",
-                              s->attrs[i].k, s->attrs[i].v);
-         if (*len + n + 4 >= *cap)
-         {
-            size_t nc = *cap + n + 512;
-            char *nb = realloc(*buf, nc);
-            if (!nb)
-               return 0;
-            *buf = nb;
-            *cap = nc;
-         }
-         memcpy(*buf + *len, attr, n);
-         *len += n;
+         if (i > 0 && !otel_append_raw(buf, len, cap, ",", 1))
+            return 0;
+         if (!otel_append_raw(buf, len, cap, "{\"key\":\"", 8) ||
+             !otel_append_json_str(buf, len, cap, s->attrs[i].k) ||
+             !otel_append_raw(buf, len, cap, "\",\"value\":{\"stringValue\":\"", 26) ||
+             !otel_append_json_str(buf, len, cap, s->attrs[i].v) ||
+             !otel_append_raw(buf, len, cap, "\"}}", 3))
+            return 0;
       }
 
-      if (*len + 4 >= *cap)
-      {
-         size_t nc = *cap + 64;
-         char *nb = realloc(*buf, nc);
-         if (!nb)
-            return 0;
-         *buf = nb;
-         *cap = nc;
-      }
-      (*buf)[(*len)++] = ']';
+      if (!otel_append_raw(buf, len, cap, "]", 1))
+         return 0;
    }
 
    if (*len + 4 >= *cap)
@@ -370,34 +418,15 @@ char *ouro_otel_build_json(const ouro_otel_span_t *spans, int count, const char 
    const char *hdr3 = "\"},\"spans\":[";
    const char *ftr = "]}]}]}";
 
-   size_t h1 = strlen(hdr1);
-   size_t sn = strlen(svc);
-   size_t h2 = strlen(hdr2);
-   size_t sc = strlen(scope);
-   size_t h3 = strlen(hdr3);
-   size_t f = strlen(ftr);
-   size_t need = h1 + sn + h2 + sc + h3 + f + 4;
-   if (need >= cap)
+   if (!otel_append_raw(&buf, &len, &cap, hdr1, strlen(hdr1)) ||
+       !otel_append_json_str(&buf, &len, &cap, svc) ||
+       !otel_append_raw(&buf, &len, &cap, hdr2, strlen(hdr2)) ||
+       !otel_append_json_str(&buf, &len, &cap, scope) ||
+       !otel_append_raw(&buf, &len, &cap, hdr3, strlen(hdr3)))
    {
-      cap = need + (size_t)count * 4096;
-      char *nb = realloc(buf, cap);
-      if (!nb)
-      {
-         free(buf);
-         return NULL;
-      }
-      buf = nb;
+      free(buf);
+      return NULL;
    }
-   memcpy(buf + len, hdr1, h1);
-   len += h1;
-   memcpy(buf + len, svc, sn);
-   len += sn;
-   memcpy(buf + len, hdr2, h2);
-   len += h2;
-   memcpy(buf + len, scope, sc);
-   len += sc;
-   memcpy(buf + len, hdr3, h3);
-   len += h3;
 
    for (int i = 0; i < count; i++)
    {
@@ -425,6 +454,7 @@ char *ouro_otel_build_json(const ouro_otel_span_t *spans, int count, const char 
       }
    }
 
+   size_t f = strlen(ftr);
    if (len + f + 4 >= cap)
    {
       size_t nc = cap + f + 16;

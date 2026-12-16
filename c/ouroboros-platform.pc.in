@@ -3,7 +3,7 @@ libdir=${prefix}/@CMAKE_INSTALL_LIBDIR@
 includedir=${prefix}/@CMAKE_INSTALL_INCLUDEDIR@
 
 Name: ouroboros-platform
-Description: Portable POSIX IPC and event-loop primitives
+Description: Portable OS/platform primitives (IPC, process, PTY, thread pool, sandbox, keyring, HSM/TPM2, logging, blob store)
 Version: @PROJECT_VERSION@
 Libs: -L${libdir} -louroboros-platform @OURO_PLATFORM_PC_LIBS@
 Cflags: -I${includedir}

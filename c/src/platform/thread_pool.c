@@ -4,6 +4,7 @@
 
 #include "ouroboros/platform/thread_pool.h"
 
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -208,12 +209,12 @@ void ouro_thread_pool_set_job_v(uint32_t kind, const char *descriptor_fmt, va_li
     }
 
     slot->active = 0;
-    __sync_synchronize();
+    atomic_thread_fence(memory_order_seq_cst);
     slot->kind = kind;
     slot->started_ms = monotonic_ms();
     memcpy(slot->descriptor, buf, sizeof(slot->descriptor));
     slot->descriptor[sizeof(slot->descriptor) - 1] = '\0';
-    __sync_synchronize();
+    atomic_thread_fence(memory_order_seq_cst);
     slot->active = 1;
 }
 
@@ -232,7 +233,7 @@ void ouro_thread_pool_clear_job(void)
     if (!slot)
         return;
     slot->active = 0;
-    __sync_synchronize();
+    atomic_thread_fence(memory_order_seq_cst);
     slot->kind = 0;
     slot->descriptor[0] = '\0';
     slot->started_ms = 0;
@@ -262,7 +263,9 @@ static void json_append_escaped(char *buf, size_t cap, size_t *pos, const char *
             buf[(*pos)++] = '\\';
             buf[(*pos)++] = 't';
         } else if (c < 0x20) {
-            continue;
+            int wn = snprintf(buf + *pos, cap - *pos, "\\u%04x", (unsigned)c);
+            if (wn > 0)
+                *pos += (size_t)wn;
         } else {
             buf[(*pos)++] = (char)c;
         }

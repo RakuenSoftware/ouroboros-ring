@@ -6,7 +6,7 @@
 #ifndef OUROBOROS_AUDIT_WITNESS_H
 #define OUROBOROS_AUDIT_WITNESS_H
 
-#include "ouroboros/codec/merkle.h"
+#include <ouroboros/codec/merkle.h>
 
 #include <stddef.h>
 #include <stdint.h>

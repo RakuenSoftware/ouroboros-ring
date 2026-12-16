@@ -10,7 +10,7 @@ extern "C" {
 #define OURO_HTTP1_BODY_INITIAL_ALLOC (64u * 1024u)
 
 /* Read callback for ouro_http1_read_body: return > 0 bytes read, <= 0 on EOF/error. */
-typedef int (*ouro_http1_read_fn)(void *ctx, void *buf, int len);
+typedef int (*ouro_http1_server_read_fn)(void *ctx, void *buf, int len);
 
 /* Validate one unambiguous HTTP/1.1 message boundary before authentication or
  * dispatch. Rejects bare CR/LF, NUL bytes, Transfer-Encoding, duplicate Host /
@@ -25,7 +25,7 @@ int ouro_http1_request_framing_valid(const char *request, size_t total);
  * declared + 1) so an unverified Content-Length claim cannot pin memory.
  * Returns a heap-allocated NUL-terminated buffer with actual byte count in
  * *out_len (may be < declared on short read), or NULL on allocation failure. */
-char *ouro_http1_read_body(ouro_http1_read_fn read_fn, void *ctx, const char *prefix,
+char *ouro_http1_read_body(ouro_http1_server_read_fn read_fn, void *ctx, const char *prefix,
                            int prefix_len, int declared, int *out_len);
 
 /* Minimal HTTP/1.1 JSON request over an AF_UNIX stream socket (Connection: close).

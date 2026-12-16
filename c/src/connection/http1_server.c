@@ -164,7 +164,7 @@ static int http_body_reserve(char **body, size_t *cap, size_t need, size_t hard)
    return 1;
 }
 
-char *ouro_http1_read_body(ouro_http1_read_fn read_fn, void *ctx, const char *prefix,
+char *ouro_http1_read_body(ouro_http1_server_read_fn read_fn, void *ctx, const char *prefix,
                            int prefix_len, int declared, int *out_len)
 {
    if (declared < 0)
