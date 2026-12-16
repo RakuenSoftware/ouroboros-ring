@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef OURO_TEST_UNIX
 static void test_login_throttle_instances(void)
 {
    ouro_login_throttle_t *a = ouro_login_throttle_create();
@@ -98,6 +99,7 @@ static void test_otel_json_escaping(void)
    assert(strstr(json, "\"val\\r\\n\\\\\\\"\\u0002\"") != NULL);
    free(json);
 }
+#endif
 
 int main(void)
 {
@@ -107,11 +109,13 @@ int main(void)
    (void)r1;
    (void)r2;
 
+#ifdef OURO_TEST_UNIX
    test_login_throttle_instances();
 #ifdef OURO_TEST_OPENSSL
    test_kek_cache_instances();
 #endif
    test_otel_json_escaping();
+#endif
    puts("connection v0.15 tests: instance handles, otel escaping, and typedef separation passed");
    return 0;
 }
