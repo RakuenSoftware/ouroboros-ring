@@ -5,6 +5,85 @@ and `go/v<VERSION>`, and the pull requests named here carry the full evidence.
 Within 0.x a minor release may break consumers
 ([versions and releases](docs/versions-and-releases.md)).
 
+## 0.15.0 (2026-12-16)
+
+Hardening, CMake packaging fixes, typedef collision resolution, deduplication,
+and instance-handle APIs across the C libraries (#33). The ring wire, layout,
+and contract versions are unchanged.
+
+- **Breaking, C API.**
+  - Renamed `ouro_event_t` in `<ouroboros/platform/event.h>` to
+    `ouro_evloop_event_t` so `<ouroboros/client.h>` and
+    `<ouroboros/platform/event.h>` can be included together.
+  - Renamed `ouro_http1_read_fn` in `<ouroboros/connection/http1_server.h>` to
+    `ouro_http1_server_read_fn` so `<ouroboros/connection/http1.h>` and
+    `<ouroboros/connection/http1_server.h>` can be included together.
+  - Changed the default DNS resolver helper name in `http_client.c` from
+    `"aimee-kb-resolver"` to `"ouroboros-dns-resolver"` (consumers using a
+    custom helper already override it via `ouro_http_client_set_resolver_helper`).
+- **Fixed, C.**
+  - Fixed `#ifdef WITH_TPM2` -> `#ifdef OURO_WITH_TPM2` in `platform/tpm2.c`
+    (which previously left the ESAPI implementation dead code) and split the
+    disabled-build stub into `platform/tpm2_stub.c`.
+  - Fixed `ouroboros-ring-config.cmake.in` to call `find_dependency(Threads)`,
+    `ZLIB`, and `PkgConfig` (`libsecret-1`, `tss2-*`), added
+    `POSITION_INDEPENDENT_CODE ON` to `ouroboros-ring` and
+    `ouroboros-ring-client`, and updated `ouroboros-{codec,platform,audit}.pc.in`.
+  - Added full RFC 8259 JSON string escaping in `connection/otel.c` for
+    service/scope/span names and attribute keys/values, and control-character
+    escaping in `platform/thread_pool.c`.
+  - Hardened `connection/ws.c` (`SIGPIPE`-safe writes via `ouro_socket_write_all`),
+    `connection/conn_io.c` (C11 `_Atomic(SSL *)` + `EINTR`/`MSG_NOSIGNAL`),
+    `platform/log.c` (`_Atomic int` level), `platform/forensics.c`
+    (`_Thread_local` path buffer), `platform/blob_store.c` and
+    `platform/hook_token.c` (random hex temp-file suffixes + `O_EXCL`).
+- **Added, C.**
+  - Non-breaking opaque instance-handle APIs (`*_create`/`*_destroy` + instance
+    methods) for `ouro_kek_cache_t`, `ouro_login_throttle_t`,
+    `ouro_hook_token_registry_t`, and `ouro_runtime_secret_store_t`; existing
+    process-global functions remain as thin wrappers.
+  - Added `#ifdef __cplusplus extern "C" { #endif` guards to all 16 top-level
+    `<ouroboros/*.h>` ring headers.
+  - Added `examples/c-find-package/` demonstrating external `find_package(ouroboros-ring)`.
+- **Refactored, C.**
+  - Deduplicated `audit/worm_chain.c` onto `ouroboros-codec` SHA-256/HMAC,
+    extracted `audit/witness_internal.h`, deduplicated EKU check in
+    `connection/mtls_client.c`, and split `connection/pki.c` (`pki_rsa.c`) and
+    `connection/http_client.c` (`http_client_parser.c`).
+- **Rust.** Aligned `rust/Cargo.toml` crate version with `VERSION` (`0.15.0`).
+
+## 0.14.0 (2026-12-15)
+
+Added portable work-queue thread pool, RFC 6455 WebSocket client, and OIDC
+login/PKCE/JWT-ID-token helper (#32).
+
+- **Added, C.** `<ouroboros/platform/thread_pool.h>`, `<ouroboros/connection/ws.h>`,
+  and `<ouroboros/connection/oidc_login.h>`.
+
+## 0.13.0 (2026-12-13)
+
+Added Merkle audit witness verification, egress guard, PKI/CSR/mTLS helpers,
+TPM2/PKCS#11/libsecret/PAM platform custody, and expanded codec utilities (#30).
+
+- **Added, C.** `ouroboros-audit` witness record/checkpoint/proof/export/offline
+  verifier; `ouroboros-connection` `egress_guard`, `http_client`, `http_resolver`,
+  `jwt_rsa`, `kek_cache`, `login_throttle`, `mtls_client`, `otel`, `pki`,
+  `witness_signer`; `ouroboros-platform` `blob_store`, `event`, `forensics`,
+  `pam`, `pkcs11`, `sandbox`, `secret_store`, `tpm2`; `ouroboros-codec` `diff`,
+  `merkle`, `pkce`, `schedule`, `shlex`.
+
+## 0.6.0 – 0.12.0 (2026-11-29 – 2026-12-12)
+
+Incremental extraction of portable C11 utilities from `aimee` into
+`ouroboros-codec`, `ouroboros-connection`, `ouroboros-platform`, and
+`ouroboros-audit` (#21–#29).
+
+- **Added, C.** `ouroboros-platform` (IPC, path, process, proc_mgr, PTY, random,
+  log, hook_token, runtime_secret, tcp_forwarder) and `ouroboros-audit` (WORM
+  hash-chained log); `ouroboros-codec` (dstr, fnv, gzip, opt, semver, sha256,
+  sse, text, time, url); `ouroboros-connection` (breaker, conn_io, envelope,
+  http1_server, proxy, retry, server_tls, tcp_listener).
+
 ## 0.5.1 (2026-11-28)
 
 Fixes a C linker symbol collision when linking both `libouroboros-ring.a` and

@@ -1,37 +1,7 @@
-#include "ouroboros/audit/witness.h"
+#include "witness_internal.h"
 
 #include <openssl/crypto.h>
 #include <string.h>
-
-static const ouro_witness_profile_t *use_prof(const ouro_witness_profile_t *p)
-{
-    return p ? p : ouro_witness_profile_default();
-}
-
-static void put_u16(uint8_t *p, uint16_t v)
-{
-    p[0] = (uint8_t)(v >> 8);
-    p[1] = (uint8_t)v;
-}
-
-static void put_u64(uint8_t *p, uint64_t v)
-{
-    for (unsigned i = 0; i < 8; i++)
-        p[i] = (uint8_t)(v >> (56U - 8U * i));
-}
-
-static uint16_t get_u16(const uint8_t *p)
-{
-    return (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
-}
-
-static uint64_t get_u64(const uint8_t *p)
-{
-    uint64_t v = 0;
-    for (unsigned i = 0; i < 8; i++)
-        v = (v << 8) | p[i];
-    return v;
-}
 
 static int proof_valid(const ouro_witness_proof_t *p)
 {

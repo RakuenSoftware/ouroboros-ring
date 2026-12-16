@@ -33,16 +33,47 @@ typedef struct {
     time_t expires_at;
 } ouro_hook_token_slot_t;
 
-static ouro_hook_token_slot_t g_tokens[OURO_HOOK_TOKEN_SLOTS];
+struct ouro_hook_token_registry {
+    ouro_hook_token_slot_t tokens[OURO_HOOK_TOKEN_SLOTS];
 #ifdef _WIN32
-static SRWLOCK g_tokens_mu = SRWLOCK_INIT;
-#define TOKEN_LOCK()   AcquireSRWLockExclusive(&g_tokens_mu)
-#define TOKEN_UNLOCK() ReleaseSRWLockExclusive(&g_tokens_mu)
+    SRWLOCK mu;
 #else
-static pthread_mutex_t g_tokens_mu = PTHREAD_MUTEX_INITIALIZER;
-#define TOKEN_LOCK()   pthread_mutex_lock(&g_tokens_mu)
-#define TOKEN_UNLOCK() pthread_mutex_unlock(&g_tokens_mu)
+    pthread_mutex_t mu;
 #endif
+};
+
+static struct ouro_hook_token_registry g_default_registry = {
+#ifdef _WIN32
+    .mu = SRWLOCK_INIT,
+#else
+    .mu = PTHREAD_MUTEX_INITIALIZER,
+#endif
+};
+
+static void registry_lock(ouro_hook_token_registry_t *reg)
+{
+#ifdef _WIN32
+    AcquireSRWLockExclusive(&reg->mu);
+#else
+    pthread_mutex_lock(&reg->mu);
+#endif
+}
+
+static void registry_unlock(ouro_hook_token_registry_t *reg)
+{
+#ifdef _WIN32
+    ReleaseSRWLockExclusive(&reg->mu);
+#else
+    pthread_mutex_unlock(&reg->mu);
+#endif
+}
+
+static void wipe_bytes(void *ptr, size_t len)
+{
+    volatile unsigned char *p = (volatile unsigned char *)ptr;
+    while (len--)
+        *p++ = 0;
+}
 
 static int safe_component(const char *value, size_t max_len)
 {
@@ -81,64 +112,95 @@ static int binding_valid(const char *session_id, const char *client, const char 
            principal && principal[0] && strlen(principal) < 128;
 }
 
-int ouro_hook_token_mint(const char *session_id, const char *client, const char *principal,
-                         char out[OURO_HOOK_TOKEN_CAP], time_t *expires_at)
+ouro_hook_token_registry_t *ouro_hook_token_registry_create(void)
+{
+    ouro_hook_token_registry_t *reg = calloc(1, sizeof(*reg));
+    if (!reg)
+        return NULL;
+#ifdef _WIN32
+    InitializeSRWLock(&reg->mu);
+#else
+    if (pthread_mutex_init(&reg->mu, NULL) != 0) {
+        free(reg);
+        return NULL;
+    }
+#endif
+    return reg;
+}
+
+void ouro_hook_token_registry_destroy(ouro_hook_token_registry_t *reg)
+{
+    if (!reg)
+        return;
+    registry_lock(reg);
+    wipe_bytes(reg->tokens, sizeof(reg->tokens));
+    registry_unlock(reg);
+#ifndef _WIN32
+    pthread_mutex_destroy(&reg->mu);
+#endif
+    free(reg);
+}
+
+int ouro_hook_token_registry_mint(ouro_hook_token_registry_t *reg, const char *session_id,
+                                  const char *client, const char *principal,
+                                  char out[OURO_HOOK_TOKEN_CAP], time_t *expires_at)
 {
     if (out)
         out[0] = '\0';
-    if (!out || !binding_valid(session_id, client, principal) ||
+    if (!reg || !out || !binding_valid(session_id, client, principal) ||
         ouro_random_hex(out, OURO_HOOK_TOKEN_HEX_LEN) != 0)
         return -1;
 
     time_t now = time(NULL);
     time_t expiry = now + OURO_HOOK_TOKEN_TTL;
-    TOKEN_LOCK();
+    registry_lock(reg);
     int chosen = -1;
     int oldest = 0;
     for (int i = 0; i < OURO_HOOK_TOKEN_SLOTS; i++) {
-        if (g_tokens[i].used && g_tokens[i].expires_at <= now) {
-            memset(&g_tokens[i], 0, sizeof(g_tokens[i]));
+        if (reg->tokens[i].used && reg->tokens[i].expires_at <= now) {
+            wipe_bytes(&reg->tokens[i], sizeof(reg->tokens[i]));
             if (chosen < 0)
                 chosen = i;
         }
-        if (g_tokens[i].used && !strcmp(g_tokens[i].session_id, session_id) &&
-            !strcmp(g_tokens[i].client, client) && !strcmp(g_tokens[i].principal, principal)) {
+        if (reg->tokens[i].used && !strcmp(reg->tokens[i].session_id, session_id) &&
+            !strcmp(reg->tokens[i].client, client) &&
+            !strcmp(reg->tokens[i].principal, principal)) {
             chosen = i;
             break;
         }
-        if (!g_tokens[i].used && chosen < 0)
+        if (!reg->tokens[i].used && chosen < 0)
             chosen = i;
-        if (g_tokens[i].expires_at < g_tokens[oldest].expires_at)
+        if (reg->tokens[i].expires_at < reg->tokens[oldest].expires_at)
             oldest = i;
     }
     if (chosen < 0)
         chosen = oldest;
-    ouro_hook_token_slot_t *slot = &g_tokens[chosen];
-    memset(slot, 0, sizeof(*slot));
+    ouro_hook_token_slot_t *slot = &reg->tokens[chosen];
+    wipe_bytes(slot, sizeof(*slot));
     slot->used = 1;
     snprintf(slot->session_id, sizeof(slot->session_id), "%s", session_id);
     snprintf(slot->client, sizeof(slot->client), "%s", client);
     snprintf(slot->principal, sizeof(slot->principal), "%s", principal);
     snprintf(slot->token, sizeof(slot->token), "%s", out);
     slot->expires_at = expiry;
-    TOKEN_UNLOCK();
+    registry_unlock(reg);
     if (expires_at)
         *expires_at = expiry;
     return 0;
 }
 
-int ouro_hook_token_verify(const char *session_id, const char *client, const char *principal,
-                           const char *token)
+int ouro_hook_token_registry_verify(ouro_hook_token_registry_t *reg, const char *session_id,
+                                    const char *client, const char *principal, const char *token)
 {
-    if (!binding_valid(session_id, client, principal) || !token_shape_valid(token))
+    if (!reg || !binding_valid(session_id, client, principal) || !token_shape_valid(token))
         return 0;
     int valid = 0;
     time_t now = time(NULL);
-    TOKEN_LOCK();
+    registry_lock(reg);
     for (int i = 0; i < OURO_HOOK_TOKEN_SLOTS; i++) {
-        ouro_hook_token_slot_t *slot = &g_tokens[i];
+        ouro_hook_token_slot_t *slot = &reg->tokens[i];
         if (slot->used && slot->expires_at <= now) {
-            memset(slot, 0, sizeof(*slot));
+            wipe_bytes(slot, sizeof(*slot));
             continue;
         }
         if (slot->used && !strcmp(slot->session_id, session_id) &&
@@ -147,28 +209,56 @@ int ouro_hook_token_verify(const char *session_id, const char *client, const cha
             break;
         }
     }
-    TOKEN_UNLOCK();
+    registry_unlock(reg);
     return valid;
+}
+
+void ouro_hook_token_registry_revoke(ouro_hook_token_registry_t *reg, const char *session_id,
+                                     const char *client, const char *principal)
+{
+    if (!reg || !binding_valid(session_id, client, principal))
+        return;
+    registry_lock(reg);
+    for (int i = 0; i < OURO_HOOK_TOKEN_SLOTS; i++) {
+        if (reg->tokens[i].used && !strcmp(reg->tokens[i].session_id, session_id) &&
+            !strcmp(reg->tokens[i].client, client) &&
+            !strcmp(reg->tokens[i].principal, principal))
+            wipe_bytes(&reg->tokens[i], sizeof(reg->tokens[i]));
+    }
+    registry_unlock(reg);
+}
+
+void ouro_hook_token_registry_clear(ouro_hook_token_registry_t *reg)
+{
+    if (!reg)
+        return;
+    registry_lock(reg);
+    wipe_bytes(reg->tokens, sizeof(reg->tokens));
+    registry_unlock(reg);
+}
+
+int ouro_hook_token_mint(const char *session_id, const char *client, const char *principal,
+                         char out[OURO_HOOK_TOKEN_CAP], time_t *expires_at)
+{
+    return ouro_hook_token_registry_mint(&g_default_registry, session_id, client, principal, out,
+                                         expires_at);
+}
+
+int ouro_hook_token_verify(const char *session_id, const char *client, const char *principal,
+                           const char *token)
+{
+    return ouro_hook_token_registry_verify(&g_default_registry, session_id, client, principal,
+                                           token);
 }
 
 void ouro_hook_token_revoke(const char *session_id, const char *client, const char *principal)
 {
-    if (!binding_valid(session_id, client, principal))
-        return;
-    TOKEN_LOCK();
-    for (int i = 0; i < OURO_HOOK_TOKEN_SLOTS; i++) {
-        if (g_tokens[i].used && !strcmp(g_tokens[i].session_id, session_id) &&
-            !strcmp(g_tokens[i].client, client) && !strcmp(g_tokens[i].principal, principal))
-            memset(&g_tokens[i], 0, sizeof(g_tokens[i]));
-    }
-    TOKEN_UNLOCK();
+    ouro_hook_token_registry_revoke(&g_default_registry, session_id, client, principal);
 }
 
 void ouro_hook_token_registry_reset(void)
 {
-    TOKEN_LOCK();
-    memset(g_tokens, 0, sizeof(g_tokens));
-    TOKEN_UNLOCK();
+    ouro_hook_token_registry_clear(&g_default_registry);
 }
 
 static int token_path(char *out, size_t cap, const char *home, const char *session_id,
@@ -186,13 +276,15 @@ int ouro_hook_token_store(const char *home, const char *session_id, const char *
 {
     if (!token_shape_valid(token))
         return -1;
-    char dir[4096], path[4096], tmp[4096];
+    char dir[4096], path[4096], tmp[4096], rnd[17];
     if (token_path(dir, sizeof(dir), home, session_id, client, 1) != 0 ||
         token_path(path, sizeof(path), home, session_id, client, 0) != 0)
         return -1;
+    if (ouro_random_hex(rnd, 16) != 0)
+        return -1;
 #ifdef _WIN32
-    if (snprintf(tmp, sizeof(tmp), "%s.tmp.%lu", path, (unsigned long)GetCurrentProcessId()) >=
-        (int)sizeof(tmp))
+    if (snprintf(tmp, sizeof(tmp), "%s.tmp.%lu.%s", path, (unsigned long)GetCurrentProcessId(),
+                 rnd) >= (int)sizeof(tmp))
         return -1;
     if (!CreateDirectoryA(dir, NULL) && GetLastError() != ERROR_ALREADY_EXISTS)
         return -1;
@@ -214,7 +306,7 @@ int ouro_hook_token_store(const char *home, const char *session_id, const char *
     }
     return 0;
 #else
-    if (snprintf(tmp, sizeof(tmp), "%s.tmp.%ld", path, (long)getpid()) >= (int)sizeof(tmp))
+    if (snprintf(tmp, sizeof(tmp), "%s.tmp.%ld.%s", path, (long)getpid(), rnd) >= (int)sizeof(tmp))
         return -1;
     if (mkdir(dir, 0700) != 0 && errno != EEXIST)
         return -1;
@@ -278,7 +370,7 @@ int ouro_hook_token_load(const char *home, const char *session_id, const char *c
         return -1;
     memcpy(out, buf, OURO_HOOK_TOKEN_HEX_LEN);
     out[OURO_HOOK_TOKEN_HEX_LEN] = '\0';
-    memset(buf, 0, sizeof(buf));
+    wipe_bytes(buf, sizeof(buf));
     return 0;
 }
 

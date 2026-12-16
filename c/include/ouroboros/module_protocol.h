@@ -13,6 +13,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define OURO_MODULE_MESSAGE_MAGIC 0x444f4d41u /* "AMOD", little-endian */
 #define OURO_MODULE_MESSAGE_VERSION 1u
 #define OURO_MODULE_MESSAGE_HEADER_LEN 40u
@@ -72,5 +76,9 @@ ouro_module_message_result_t ouro_module_message_decode(const uint8_t *input,
  * invoke before dispatch and uses the ring frame's F_CANCEL for cancellation. */
 int ouro_module_deadline_expired(uint64_t deadline_ns, uint64_t now_ns);
 const char *ouro_module_message_result_name(ouro_module_message_result_t result);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

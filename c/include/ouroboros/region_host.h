@@ -3,6 +3,10 @@
 
 #include <ouroboros/region.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* Host-only region lifecycle. External modules link the client archive, which
  * deliberately does not provide these symbols. */
 ouro_region_result_t ouro_region_create(const char *name, size_t size, ouro_region_t *out);
@@ -15,5 +19,9 @@ ouro_region_result_t ouro_arena_region_init(ouro_region_t *r, uint64_t arena_siz
 /* The host's writable view of the lease table in its own control mapping, or
  * NULL if the region was not created with ouro_control_bytes(). */
 ouro_lease_view_t *ouro_control_lease_view_host(ouro_region_t *r);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

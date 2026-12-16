@@ -19,9 +19,6 @@ extern "C"
       unsigned long pid;
    } ouro_peer_cred_t;
 #else
-#ifndef _WIN32
-#include <sys/types.h>
-#endif
    typedef struct
    {
       uid_t uid;

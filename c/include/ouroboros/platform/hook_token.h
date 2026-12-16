@@ -15,6 +15,21 @@ extern "C" {
 #define OURO_HOOK_TOKEN_HEX_LEN 64
 #define OURO_HOOK_TOKEN_CAP     (OURO_HOOK_TOKEN_HEX_LEN + 1)
 
+typedef struct ouro_hook_token_registry ouro_hook_token_registry_t;
+
+/* Instance-scoped registry API for embedders managing independent registries. */
+ouro_hook_token_registry_t *ouro_hook_token_registry_create(void);
+void ouro_hook_token_registry_destroy(ouro_hook_token_registry_t *reg);
+int ouro_hook_token_registry_mint(ouro_hook_token_registry_t *reg, const char *session_id,
+                                  const char *client, const char *principal,
+                                  char out[OURO_HOOK_TOKEN_CAP], time_t *expires_at);
+int ouro_hook_token_registry_verify(ouro_hook_token_registry_t *reg, const char *session_id,
+                                    const char *client, const char *principal, const char *token);
+void ouro_hook_token_registry_revoke(ouro_hook_token_registry_t *reg, const char *session_id,
+                                     const char *client, const char *principal);
+void ouro_hook_token_registry_clear(ouro_hook_token_registry_t *reg);
+
+/* Process-default singleton convenience wrappers. */
 int ouro_hook_token_mint(const char *session_id, const char *client, const char *principal,
                          char out[OURO_HOOK_TOKEN_CAP], time_t *expires_at);
 int ouro_hook_token_verify(const char *session_id, const char *client, const char *principal,

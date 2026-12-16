@@ -24,6 +24,10 @@
 
 #include <ouroboros/host.h> /* ouro_tap_fn, ouro_frame_t */
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* File header, 64 bytes. All integers little-endian. magic is the 8 ASCII bytes
  * "AIMEECAP": a frozen value of capture format 1, kept from before the ring had
  * its own name so that every capture written since remains readable. */
@@ -138,5 +142,9 @@ ouro_capture_report_t ouro_capture_read(const uint8_t *buf, size_t len, ouro_cap
                                       void *ctx);
 
 const char *ouro_capture_status_name(ouro_capture_status_t s);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* OUROBOROS_CAPTURE_H */

@@ -6,7 +6,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
-#include <pthread.h>
+#include <stdatomic.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -14,16 +14,13 @@
  * falls back to the raw path and never crashes. */
 #define OURO_CONN_IO_MAX_FD 65536
 
-static SSL *g_fd_ssl[OURO_CONN_IO_MAX_FD];
-static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
+static _Atomic(SSL *) g_fd_ssl[OURO_CONN_IO_MAX_FD];
 
 void ouro_conn_io_set_ssl(int fd, SSL *ssl)
 {
    if (fd < 0 || fd >= OURO_CONN_IO_MAX_FD)
       return;
-   pthread_mutex_lock(&g_mu);
-   g_fd_ssl[fd] = ssl;
-   pthread_mutex_unlock(&g_mu);
+   atomic_store_explicit(&g_fd_ssl[fd], ssl, memory_order_release);
 }
 
 void ouro_conn_io_clear(int fd)
@@ -31,13 +28,11 @@ void ouro_conn_io_clear(int fd)
    ouro_conn_io_set_ssl(fd, NULL);
 }
 
-/* A pointer-sized load is atomic on supported platforms; the read path stays
- * lock-free so the hot I/O loop is not serialized. set/clear hold the mutex. */
 static SSL *ssl_for(int fd)
 {
    if (fd < 0 || fd >= OURO_CONN_IO_MAX_FD)
       return NULL;
-   return g_fd_ssl[fd];
+   return atomic_load_explicit(&g_fd_ssl[fd], memory_order_acquire);
 }
 
 int ouro_conn_io_has_ssl(int fd)
@@ -55,7 +50,12 @@ int ouro_conn_io_read(int fd, void *buf, int n)
    SSL *s = ssl_for(fd);
    if (s)
       return SSL_read(s, buf, n);
-   return (int)read(fd, buf, (size_t)n);
+   ssize_t r;
+   do
+   {
+      r = read(fd, buf, (size_t)n);
+   } while (r < 0 && errno == EINTR);
+   return (int)r;
 }
 
 int ouro_conn_io_write_all(int fd, const void *buf, int n)
@@ -65,10 +65,26 @@ int ouro_conn_io_write_all(int fd, const void *buf, int n)
    int off = 0;
    while (off < n)
    {
-      int w = s ? SSL_write(s, p + off, n - off) : (int)write(fd, p + off, (size_t)(n - off));
+      ssize_t w;
+      if (s)
+      {
+         w = SSL_write(s, p + off, n - off);
+      }
+      else
+      {
+#ifdef MSG_NOSIGNAL
+         w = send(fd, p + off, (size_t)(n - off), MSG_NOSIGNAL);
+         if (w < 0 && errno == ENOTSOCK)
+            w = write(fd, p + off, (size_t)(n - off));
+#else
+         w = write(fd, p + off, (size_t)(n - off));
+#endif
+         if (w < 0 && errno == EINTR)
+            continue;
+      }
       if (w <= 0)
          return -1;
-      off += w;
+      off += (int)w;
    }
    return off;
 }

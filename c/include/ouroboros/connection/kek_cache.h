@@ -19,6 +19,21 @@ extern "C" {
 #define OURO_KEK_CACHE_SLOTS       64
 #define OURO_KEK_CACHE_TTL_SECONDS 900
 
+typedef struct ouro_kek_cache ouro_kek_cache_t;
+
+/* Instance-scoped API for embedders managing independent caches. */
+ouro_kek_cache_t *ouro_kek_cache_create(void);
+void ouro_kek_cache_destroy(ouro_kek_cache_t *cache);
+int ouro_kek_cache_inst_put(ouro_kek_cache_t *cache, const char *principal,
+                            const uint8_t kek[OURO_KEK_LEN], long now_epoch);
+int ouro_kek_cache_inst_get(ouro_kek_cache_t *cache, const char *principal, long now_epoch,
+                            uint8_t kek_out[OURO_KEK_LEN]);
+int ouro_kek_cache_inst_has(ouro_kek_cache_t *cache, const char *principal, long now_epoch);
+void ouro_kek_cache_inst_evict(ouro_kek_cache_t *cache, const char *principal);
+void ouro_kek_cache_inst_clear(ouro_kek_cache_t *cache);
+int ouro_kek_cache_inst_count(ouro_kek_cache_t *cache, long now_epoch);
+
+/* Process-default singleton convenience wrappers. */
 int ouro_kek_cache_put(const char *principal, const uint8_t kek[OURO_KEK_LEN], long now_epoch);
 int ouro_kek_cache_get(const char *principal, long now_epoch, uint8_t kek_out[OURO_KEK_LEN]);
 int ouro_kek_cache_has(const char *principal, long now_epoch);

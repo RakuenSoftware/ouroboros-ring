@@ -1,4 +1,4 @@
-#include "ouroboros/audit/witness.h"
+#include "witness_internal.h"
 #include "ouroboros/codec/sha256.h"
 
 #include <openssl/crypto.h>
@@ -23,11 +23,6 @@ const ouro_witness_profile_t *ouro_witness_profile_default(void)
     return &g_default_profile;
 }
 
-static const ouro_witness_profile_t *use_prof(const ouro_witness_profile_t *p)
-{
-    return p ? p : &g_default_profile;
-}
-
 #define WIRE_HEADER_LEN       140
 #define WIRE_OFF_MAGIC        0
 #define WIRE_OFF_VERMAJOR     8
@@ -45,52 +40,6 @@ static const ouro_witness_profile_t *use_prof(const ouro_witness_profile_t *p)
 
 #define FLAG_HAS_SOURCE_PRED  0x01u
 #define FLAG_IS_FIRST         0x02u
-
-static void put_u16(uint8_t *p, uint16_t v)
-{
-    p[0] = (uint8_t)(v >> 8);
-    p[1] = (uint8_t)v;
-}
-
-static void put_u32(uint8_t *p, uint32_t v)
-{
-    p[0] = (uint8_t)(v >> 24);
-    p[1] = (uint8_t)(v >> 16);
-    p[2] = (uint8_t)(v >> 8);
-    p[3] = (uint8_t)v;
-}
-
-static void put_u64(uint8_t *p, uint64_t v)
-{
-    for (unsigned i = 0; i < 8; i++)
-        p[i] = (uint8_t)(v >> (56U - 8U * i));
-}
-
-static uint16_t get_u16(const uint8_t *p)
-{
-    return (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
-}
-
-static uint32_t get_u32(const uint8_t *p)
-{
-    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3];
-}
-
-static uint64_t get_u64(const uint8_t *p)
-{
-    uint64_t v = 0;
-    for (unsigned i = 0; i < 8; i++)
-        v = (v << 8) | p[i];
-    return v;
-}
-
-static int all_zero(const uint8_t *p, size_t n)
-{
-    uint8_t any = 0;
-    for (size_t i = 0; i < n; i++)
-        any |= p[i];
-    return any == 0;
-}
 
 static int pack_text(uint8_t *buf, size_t cap, size_t *off, const char *s, size_t len)
 {

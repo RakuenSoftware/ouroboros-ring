@@ -40,6 +40,10 @@
 
 #include <ouroboros/ring.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define OURO_CONTROL_MAGIC 0x4c544342u /* "BCTL" */
 #define OURO_QPAIR_MAGIC   0x52504251u /* "QPBR" */
 #define OURO_ARENA_MAGIC   0x4e524142u /* "BARN" */
@@ -221,5 +225,9 @@ size_t ouro_arena_region_bytes(uint64_t arena_size);
 ouro_region_result_t ouro_arena_region_attach(const ouro_region_t *r, uint8_t **base, uint64_t *size);
 
 const char *ouro_region_result_name(ouro_region_result_t r);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* OUROBOROS_REGION_H */

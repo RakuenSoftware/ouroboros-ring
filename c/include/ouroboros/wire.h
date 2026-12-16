@@ -22,6 +22,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* "BUS0" little-endian. Frame sync; a decode that does not see this stops. */
 #define OURO_WIRE_MAGIC 0x30535542u
 
@@ -187,5 +191,9 @@ ouro_wire_result_t ouro_wire_check_placement(const ouro_frame_t *f, uint32_t slo
  * These strings are part of the cross-language contract: the Go client reports
  * the same names, so a vector's expected result compares as a string. */
 const char *ouro_wire_result_name(ouro_wire_result_t r);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* OUROBOROS_WIRE_H */

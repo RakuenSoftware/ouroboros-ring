@@ -22,6 +22,10 @@
 #include <ouroboros/ring.h>
 #include <ouroboros/wire.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define OURO_TELEMETRY_MAGIC   0x594d4c54u /* "TLMY" */
 #define OURO_TELEMETRY_VERSION 1
 
@@ -145,5 +149,9 @@ uint64_t ouro_telemetry_dropped(const ouro_telemetry_reader_t *r);
  * and the consumer never reads right behind it. Idle longer, it sleeps on the
  * doorbell (D13) and the host rings once the next record lands. */
 int ouro_telemetry_wait(ouro_telemetry_reader_t *r, int extra_fd, int timeout_ms);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* OUROBOROS_TELEMETRY_H */

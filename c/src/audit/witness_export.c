@@ -1,42 +1,13 @@
-#include "ouroboros/audit/witness.h"
+#include "witness_internal.h"
 
 #include <openssl/crypto.h>
 #include <string.h>
-
-static const ouro_witness_profile_t *use_prof(const ouro_witness_profile_t *p)
-{
-    return p ? p : ouro_witness_profile_default();
-}
 
 #define OFF_MAGIC       0
 #define OFF_VERSION     8
 #define OFF_KIND        10
 #define OFF_RESERVED    11
 #define OFF_PAYLOAD_LEN 12
-
-static void put_u16(uint8_t *p, uint16_t v)
-{
-    p[0] = (uint8_t)(v >> 8);
-    p[1] = (uint8_t)v;
-}
-
-static void put_u32(uint8_t *p, uint32_t v)
-{
-    p[0] = (uint8_t)(v >> 24);
-    p[1] = (uint8_t)(v >> 16);
-    p[2] = (uint8_t)(v >> 8);
-    p[3] = (uint8_t)v;
-}
-
-static uint16_t get_u16(const uint8_t *p)
-{
-    return (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
-}
-
-static uint32_t get_u32(const uint8_t *p)
-{
-    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3];
-}
 
 static int kind_known(ouro_witness_export_kind_t k)
 {

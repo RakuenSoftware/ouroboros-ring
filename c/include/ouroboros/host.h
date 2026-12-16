@@ -30,6 +30,10 @@
 #include <ouroboros/telemetry.h>
 #include <ouroboros/wire.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* A directory slot — host-private. A client never sees this or any other slot. */
 #define OURO_HOST_MAX_KINDS   256
 #define OURO_HOST_MAX_PENDING 1024
@@ -397,5 +401,9 @@ void ouro_host_wake(ouro_host_t *h);
 /* The host doorbell, for a caller that multiplexes it with other descriptors.
  * Readable means "pump". -1 when the host has none. */
 int ouro_host_doorbell_fd(const ouro_host_t *h);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* OUROBOROS_HOST_H */

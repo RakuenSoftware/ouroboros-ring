@@ -7,6 +7,10 @@
 
 #include <ouroboros/host.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define OURO_RUNTIME_SELF_UID UINT32_MAX
 
 typedef struct
@@ -70,5 +74,9 @@ int ouro_runtime_policy_load_dir(const char *directory, ouro_runtime_policy_t **
 void ouro_runtime_policy_free(ouro_runtime_policy_t **policy);
 const ouro_runtime_grant_t *ouro_runtime_policy_grants(const ouro_runtime_policy_t *policy,
                                                      size_t *count_out);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

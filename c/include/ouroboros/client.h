@@ -30,6 +30,10 @@
 #include <ouroboros/region.h>
 #include <ouroboros/wire.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef enum
 {
    OURO_CLIENT_OK = 0,
@@ -193,5 +197,9 @@ int ouro_client_process_liveness(const ouro_client_t *c);
 int ouro_client_liveness_watched(const ouro_client_t *c);
 
 const char *ouro_client_result_name(ouro_client_result_t r);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* OUROBOROS_CLIENT_H */

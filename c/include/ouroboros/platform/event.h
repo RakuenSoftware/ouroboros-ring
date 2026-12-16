@@ -18,7 +18,7 @@ extern "C"
    {
       int fd;
       uint32_t events;
-   } ouro_event_t;
+   } ouro_evloop_event_t;
 
    typedef struct
    {

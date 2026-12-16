@@ -14,6 +14,10 @@
 
 #include <ouroboros/client.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef enum
 {
    OURO_MODULE_CALL_OK = 0,
@@ -117,5 +121,9 @@ int ouro_module_client_pool_peak(ouro_module_client_pool_t *pool);
 
 /* Release the pool. Every call must have returned; the rings are not detached. */
 void ouro_module_client_pool_destroy(ouro_module_client_pool_t *pool);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* OUROBOROS_MODULE_CLIENT_H */

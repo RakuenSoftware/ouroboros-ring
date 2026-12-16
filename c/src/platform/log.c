@@ -6,6 +6,7 @@
 #include <ouroboros/platform/log.h>
 
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,7 +18,7 @@
 #define OURO_SERVER_LOG_MAX_FILES   5
 #define OURO_SERVER_LOG_CHECK_EVERY 512
 
-static ouro_log_level_t g_level = OURO_LOG_INFO;
+static _Atomic int g_level = OURO_LOG_INFO;
 static pthread_mutex_t g_log_mutex = PTHREAD_MUTEX_INITIALIZER;
 static char g_rotating_path[4096];
 
@@ -42,7 +43,7 @@ int ouro_log_parse_level(const char *str, ouro_log_level_t *out)
 
 void ouro_log_init(ouro_log_level_t level, const char *env_var)
 {
-   g_level = level;
+   ouro_log_level_t chosen = level;
    if (env_var && env_var[0])
    {
       const char *env = getenv(env_var);
@@ -50,19 +51,20 @@ void ouro_log_init(ouro_log_level_t level, const char *env_var)
       {
          ouro_log_level_t parsed;
          if (ouro_log_parse_level(env, &parsed) == 0)
-            g_level = parsed;
+            chosen = parsed;
       }
    }
+   atomic_store_explicit(&g_level, (int)chosen, memory_order_relaxed);
 }
 
 void ouro_log_set_level(ouro_log_level_t level)
 {
-   g_level = level;
+   atomic_store_explicit(&g_level, (int)level, memory_order_relaxed);
 }
 
 ouro_log_level_t ouro_log_get_level(void)
 {
-   return g_level;
+   return (ouro_log_level_t)atomic_load_explicit(&g_level, memory_order_relaxed);
 }
 
 void ouro_log_format_utc(char *buf, size_t len)
@@ -122,7 +124,7 @@ void ouro_log_set_rotating_sink(const char *path)
 
 void ouro_logv(ouro_log_level_t level, const char *module, const char *fmt, va_list ap)
 {
-   if (level > g_level)
+   if (level > ouro_log_get_level())
       return;
 
    char ts[32];
@@ -150,7 +152,7 @@ void ouro_logv(ouro_log_level_t level, const char *module, const char *fmt, va_l
 
 void ouro_log(ouro_log_level_t level, const char *module, const char *fmt, ...)
 {
-   if (level > g_level)
+   if (level > ouro_log_get_level())
       return;
    va_list ap;
    va_start(ap, fmt);

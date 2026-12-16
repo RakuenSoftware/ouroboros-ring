@@ -1,3 +1,4 @@
+#ifdef OURO_WITH_TPM2
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
@@ -13,13 +14,8 @@
  *   - #else : a fail-closed STUB (this file compiles + links on hosts without
  *     libtss2, incl. CI). ouro_tpm2_provider() returns a provider that
  *     boots SEALED, is_sealed()==1 forever, and get_kek/unseal fail with a clear
- *     "aimee built without TPM2 support" — keeping KB_CUSTODY_TPM2 a known,
- *     fail-closed value with NO libtss2 dependency.
- *
- * Mirrors vault_custody_mock.c's ctx/mutex/zeroize discipline. Reuses the vault's
- * HKDF-SHA256 (vault_kek_derive) for the secret->authValue derivation (a
- * domain-separation step, NOT password-hardening — the operator secret is a
- * high-entropy credential and the TPM's dictionary-attack protection is ON). */
+ *     "built without TPM2 support" — keeping TPM2 custody a known,
+ *     fail-closed value with NO libtss2 dependency. */
 #include "ouroboros/platform/tpm2.h"
 #include "ouroboros/platform/path.h"
 #include <string.h>
@@ -44,9 +40,8 @@ static void tpm2_set_err(char *errbuf, size_t errlen, const char *msg)
 }
 
 /* ══════════════════════════════════════════════════════════════════════════════
- * WITH_TPM2: the real ESAPI provider
+ * OURO_WITH_TPM2: the real ESAPI provider
  * ════════════════════════════════════════════════════════════════════════════ */
-#ifdef WITH_TPM2
 
 
 #include <errno.h>
@@ -169,8 +164,8 @@ static int tpm2_process_ready(void)
 
 /* Domain-separation salt for the secret->authValue HKDF (distinct from the file
  * provider's SERVER_KEK_SALT and the mock's salt). NOT password-hardening. */
-static const uint8_t TPM2_AUTH_SALT[VAULT_SALT_LEN] = {'a', 'i', 'm', 'e', 'e', '-', 't',  'p',
-                                                       'm', '2', '-', 'a', 'v', '1', 0x00, 0x00};
+static const uint8_t TPM2_AUTH_SALT[16] = {'a', 'i', 'm', 'e', 'e', '-', 't',  'p',
+                                           'm', '2', '-', 'a', 'v', '1', 0x00, 0x00};
 
 static void put_be32(uint8_t *p, uint32_t v)
 {
@@ -1760,6 +1755,21 @@ static int bundle_load(reseal_bundle_t *b)
    return 0;
 }
 
+static int tpm2_reseal_receipt_equal(const ouro_tpm2_reseal_receipt_t *a,
+                                     const ouro_tpm2_reseal_receipt_t *b)
+{
+   if (!a || !b)
+      return 0;
+   return memcmp(a->operation_id, b->operation_id, sizeof(a->operation_id)) == 0 &&
+          a->old_generation == b->old_generation &&
+          a->new_generation == b->new_generation &&
+          memcmp(a->predecessor_digest, b->predecessor_digest, sizeof(a->predecessor_digest)) == 0 &&
+          memcmp(a->capsule_digest, b->capsule_digest, sizeof(a->capsule_digest)) == 0 &&
+          memcmp(a->future_digest, b->future_digest, sizeof(a->future_digest)) == 0 &&
+          memcmp(a->new_kek_digest, b->new_kek_digest, sizeof(a->new_kek_digest)) == 0 &&
+          memcmp(a->manifest_digest, b->manifest_digest, sizeof(a->manifest_digest)) == 0;
+}
+
 static int reseal_status_locked(const ouro_tpm2_reseal_receipt_t *receipt, const char *secret,
                                 ouro_tpm2_reseal_status_t *out, reseal_bundle_t *bundle)
 {
@@ -1817,7 +1827,7 @@ static int reseal_status_locked(const ouro_tpm2_reseal_receipt_t *receipt, const
       *out = OURO_TPM2_RESEAL_CONFLICT;
       return OURO_TPM2_RESEAL_INTEGRITY;
    }
-   if ((receipt && !vault_reseal_receipt_equal(receipt, &b->receipt)) ||
+   if ((receipt && !tpm2_reseal_receipt_equal(receipt, &b->receipt)) ||
        b->receipt.old_generation == UINT64_MAX ||
        b->receipt.new_generation != b->receipt.old_generation + 1)
    {
@@ -2314,169 +2324,6 @@ void ouro_tpm2_reset(void)
    g_ctx.tcti = NULL;
    g_ctx.init_done = 0;
    pthread_mutex_unlock(&g_ctx.mu);
-}
-
-#else
-
-static const char TPM2_NO_SUPPORT_MSG[] = "ouroboros-platform built without TPM2 support (rebuild with OURO_WITH_TPM2=ON)";
-
-int ouro_tpm2_available(void)
-{
-   return 0;
-}
-
-int ouro_tpm2_get_kek(uint8_t kek[OURO_TPM2_KEK_LEN])
-{
-   if (kek)
-      memset(kek, 0, OURO_TPM2_KEK_LEN);
-   return -1;
-}
-
-int ouro_tpm2_is_sealed(void)
-{
-   return 1;
-}
-
-int ouro_tpm2_unseal(const void *params, size_t len)
-{
-   (void)params;
-   (void)len;
-   return -1;
-}
-
-int ouro_tpm2_seal(void)
-{
-   return 0;
-}
-
-int ouro_tpm2_local_status(unsigned timeout_ms)
-{
-   (void)timeout_ms;
-   return OURO_TPM2_LOCAL_UNAVAILABLE;
-}
-
-void ouro_tpm2_after_fork_child(void)
-{
-}
-
-int ouro_tpm2_authorization_preflight(const void *secret, size_t secret_len,
-                                      uint64_t expected_generation)
-{
-   (void)secret;
-   (void)secret_len;
-   (void)expected_generation;
-   return OURO_TPM2_AUTH_UNSUPPORTED;
-}
-
-int ouro_tpm2_typed_unseal(const void *secret, size_t secret_len)
-{
-   (void)secret;
-   (void)secret_len;
-   return OURO_TPM2_AUTH_UNSUPPORTED;
-}
-
-int ouro_tpm2_authorization_preflight_current(const void *secret, size_t secret_len,
-                                              uint64_t *generation)
-{
-   (void)secret;
-   (void)secret_len;
-   if (generation)
-      *generation = 0;
-   return OURO_TPM2_AUTH_UNSUPPORTED;
-}
-
-int ouro_tpm2_provision(const uint8_t kek[OURO_TPM2_KEK_LEN], const char *secret, char *errbuf,
-                        size_t errlen)
-{
-   (void)kek;
-   (void)secret;
-   tpm2_set_err(errbuf, errlen, TPM2_NO_SUPPORT_MSG);
-   return -1;
-}
-
-int ouro_tpm2_reseal(const uint8_t new_kek[OURO_TPM2_KEK_LEN], const char *secret)
-{
-   (void)new_kek;
-   (void)secret;
-   return -1;
-}
-
-int ouro_tpm2_reseal_prepare(const uint8_t operation_id[OURO_TPM2_OPERATION_ID_LEN],
-                             uint64_t expected_old_generation,
-                             const uint8_t new_kek[OURO_TPM2_KEK_LEN], const char *secret,
-                             ouro_tpm2_reseal_receipt_t *out)
-{
-   (void)operation_id;
-   (void)expected_old_generation;
-   (void)new_kek;
-   (void)secret;
-   if (out)
-      memset(out, 0, sizeof(*out));
-   return OURO_TPM2_RESEAL_NOT_BUILT;
-}
-
-int ouro_tpm2_reseal_discover(const uint8_t operation_id[OURO_TPM2_OPERATION_ID_LEN],
-                              uint64_t expected_old_generation, const char *secret,
-                              ouro_tpm2_reseal_receipt_t *receipt,
-                              ouro_tpm2_reseal_status_t *status)
-{
-   (void)operation_id;
-   (void)expected_old_generation;
-   (void)secret;
-   if (receipt)
-      memset(receipt, 0, sizeof(*receipt));
-   if (status)
-      *status = OURO_TPM2_RESEAL_ABSENT;
-   return OURO_TPM2_RESEAL_NOT_BUILT;
-}
-
-int ouro_tpm2_reseal_recover_kek(const ouro_tpm2_reseal_receipt_t *receipt, const char *secret,
-                                 uint8_t new_kek[OURO_TPM2_KEK_LEN])
-{
-   (void)receipt;
-   (void)secret;
-   if (new_kek)
-      memset(new_kek, 0, OURO_TPM2_KEK_LEN);
-   return OURO_TPM2_RESEAL_NOT_BUILT;
-}
-
-int ouro_tpm2_reseal_status(const ouro_tpm2_reseal_receipt_t *receipt, const char *secret,
-                            ouro_tpm2_reseal_status_t *out)
-{
-   (void)receipt;
-   (void)secret;
-   if (out)
-      *out = OURO_TPM2_RESEAL_ABSENT;
-   return OURO_TPM2_RESEAL_NOT_BUILT;
-}
-
-int ouro_tpm2_reseal_commit(const ouro_tpm2_reseal_receipt_t *receipt, const char *secret,
-                            ouro_tpm2_reseal_status_t *out)
-{
-   return ouro_tpm2_reseal_status(receipt, secret, out);
-}
-
-int ouro_tpm2_reseal_abort(const ouro_tpm2_reseal_receipt_t *receipt, const char *secret)
-{
-   (void)receipt;
-   (void)secret;
-   return OURO_TPM2_RESEAL_NOT_BUILT;
-}
-
-int ouro_tpm2_reseal_cleanup(const ouro_tpm2_reseal_receipt_t *receipt, const char *secret,
-                             ouro_tpm2_cleanup_authorization_t authorization)
-{
-   (void)receipt;
-   (void)secret;
-   return authorization == OURO_TPM2_CLEANUP_TERMINAL_COMPLETED ? OURO_TPM2_RESEAL_NOT_BUILT
-                                                                : OURO_TPM2_RESEAL_ERR;
-}
-
-int ouro_tpm2_nv_generation(const char *secret, uint64_t *out_gen)
-{
-   (void)secret;
-   (void)out_gen;
-   return -1;
 }
 
 #endif /* OURO_WITH_TPM2 */

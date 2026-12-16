@@ -47,6 +47,10 @@
 
 #include <ouroboros/region.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* Compile-time ceilings. A slot is a client identity (0..max_slots-1); a lease
  * is an allocation. Both are bounded so the host-private tables are fixed-size
  * and a hostile count cannot ask for an unbounded allocation. */
@@ -207,5 +211,9 @@ ouro_arena_result_t ouro_arena_cancel_by(ouro_arena_t *a, uint32_t lease_id, uin
                                        uint32_t owner_slot);
 
 const char *ouro_arena_result_name(ouro_arena_result_t r);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* OUROBOROS_ARENA_H */

@@ -16,6 +16,10 @@
 #include <ouroboros/client.h>
 #include <ouroboros/host.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /* Attach c to h. With owned == 0 the host end goes through
  * ouro_host_serve_attach, so the host's admission callback decides; with
  * owned != 0 it goes through ouro_host_serve_attach_owned, the daemon-owned
@@ -26,5 +30,9 @@
  * the serving thread could not be created. Both sockets are close-on-exec, so a
  * child forked mid-attach inherits neither. */
 ouro_client_result_t ouro_host_attach_local(ouro_host_t *h, ouro_client_t *c, int owned);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* OUROBOROS_LOCAL_ATTACH_H */
