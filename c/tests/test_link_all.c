@@ -1,5 +1,6 @@
 #include <ouroboros/codec/base64.h>
 #include <ouroboros/connection/control.h>
+#include <ouroboros/connection/ws.h>
 #include <ouroboros/host.h>
 #include <ouroboros/module_client.h>
 #include <ouroboros/region.h>
@@ -14,6 +15,7 @@ int main(void)
 {
    ouro_io_control_t io_ctrl;
    assert(ouro_io_control_init_timeout(&io_ctrl, 1000, 50, NULL, NULL) == OURO_OK);
+   assert(ouro_ws_is_upgrade("") == 0);
    assert(ouro_codec_base64_capacity(3, OURO_BASE64_STANDARD) == 5);
    assert(ouro_host_create(NULL, NULL, NULL, NULL) != OURO_HOST_OK);
    assert(ouro_module_client_pool_call_cancellable(NULL, 0, 0, 0, 0, NULL, 0, NULL, 0, NULL, NULL,
