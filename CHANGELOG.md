@@ -5,6 +5,26 @@ and `go/v<VERSION>`, and the pull requests named here carry the full evidence.
 Within 0.x a minor release may break consumers
 ([versions and releases](docs/versions-and-releases.md)).
 
+## 0.16.0 (2026-12-16)
+
+Native C D16 OTLP telemetry exporter, shared-library/version ABI support, and
+pure-reference Go module cleanup (#34). The ring wire, layout, and contract
+versions are unchanged.
+
+- **Added, C.**
+  - Native C D16 OTLP/HTTP JSON `/v1/logs` telemetry exporter library
+    (`<ouroboros/telemetry_otlp.h>`, `ouro_telemetry_otlp_build_json`,
+    `ouro_telemetry_otlp_drain`, `ouro_telemetry_otlp_run`) and standalone
+    `ouroboros-ring-otlp` C CLI binary (`c/tools/ouroboros_ring_otlp.c`).
+  - `<ouroboros/version.h>` (`OURO_VERSION_MAJOR/MINOR/PATCH/STRING`,
+    `ouro_version_string()`), `<ouroboros/export.h>` (`OURO_API`), and
+    standard CMake `BUILD_SHARED_LIBS` support with `VERSION`/`SOVERSION`.
+- **Breaking, Go.**
+  - Removed non-ring utility packages `go/sse`, `go/supervisor`, and the Go
+    `go/otlpexport` + `go/cmd/ouroboros-ring-otlp` exporter (replaced by the
+    native C `ouroboros-ring-otlp`). `go/` is now strictly the pure-Go
+    `go/ring` reference client depending only on `golang.org/x/sys`.
+
 ## 0.15.0 (2026-12-16)
 
 Hardening, CMake packaging fixes, typedef collision resolution, deduplication,

@@ -28,9 +28,7 @@ if ! CGO_ENABLED=0 go build "$pkg" >/dev/null 2>&1; then
    exit 1
 fi
 
-# The client depends on the standard library and golang.org/x/sys alone. The
-# telemetry exporter (cmd/ouroboros-ring-otlp, D16) shares the module and brings
-# OpenTelemetry with it, so this keeps that from ever reaching the client.
+# The Go reference client depends on the standard library and golang.org/x/sys alone.
 extra=$(go list -deps -f '{{if not .Standard}}{{.ImportPath}}{{end}}' "$pkg" |
    grep -v -e '^github.com/RakuenSoftware/ouroboros-ring/go/ring$' -e '^golang.org/x/sys/' || true)
 if [ -n "$extra" ]; then

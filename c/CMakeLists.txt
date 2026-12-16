@@ -61,6 +61,14 @@ if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
     add_compile_options(-fno-ipa-bit-cp)
 endif()
 
+option(BUILD_SHARED_LIBS "Build shared libraries instead of static archives" OFF)
+if(BUILD_SHARED_LIBS)
+    set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
+endif()
+
+configure_file(cmake/version.h.in
+    ${CMAKE_CURRENT_BINARY_DIR}/generated/include/ouroboros/version.h @ONLY)
+
 set(OURO_EXPORT_TARGETS "")
 set(OURO_PC_FILES "")
 set(OURO_CONFIG_NEEDS_THREADS OFF)
@@ -89,6 +97,7 @@ if(OURO_BUILD_RING)
         src/region.c
         src/ring.c
         src/telemetry.c
+        src/telemetry_otlp.c
         src/wire.c)
     set(OURO_HOST_SOURCES
         src/arena.c
@@ -102,15 +111,19 @@ if(OURO_BUILD_RING)
 
     foreach(lib ouroboros-ring-client ouroboros-ring)
         if(lib STREQUAL "ouroboros-ring")
-            add_library(${lib} STATIC ${OURO_CLIENT_SOURCES} ${OURO_HOST_SOURCES})
+            add_library(${lib} ${OURO_CLIENT_SOURCES} ${OURO_HOST_SOURCES})
         else()
-            add_library(${lib} STATIC ${OURO_CLIENT_SOURCES})
+            add_library(${lib} ${OURO_CLIENT_SOURCES})
         endif()
         target_compile_features(${lib} PUBLIC c_std_11)
-        set_target_properties(${lib} PROPERTIES POSITION_INDEPENDENT_CODE ON)
+        set_target_properties(${lib} PROPERTIES
+            POSITION_INDEPENDENT_CODE ON
+            VERSION ${PROJECT_VERSION}
+            SOVERSION ${PROJECT_VERSION_MAJOR})
         target_compile_options(${lib} PRIVATE ${OURO_WARNINGS})
         target_include_directories(${lib}
             PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+                   $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated/include>
                    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
             PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
         target_link_libraries(${lib} PUBLIC Threads::Threads)
@@ -122,7 +135,7 @@ endif()
 
 # --- Codec (portable) ---------------------------------------------------------
 if(OURO_BUILD_CODEC)
-    add_library(ouroboros-codec STATIC
+    add_library(ouroboros-codec
         src/codec/base64.c
         src/codec/diff.c
         src/codec/dstr.c
@@ -164,7 +177,7 @@ if(OURO_BUILD_CONNECTION)
         message(FATAL_ERROR "Native TLS on this platform requires OURO_WITH_OPENSSL")
     endif()
 
-    add_library(ouroboros-connection STATIC
+    add_library(ouroboros-connection
         src/connection/auth.c
         src/connection/control.c
         src/connection/endpoint.c
@@ -303,12 +316,16 @@ if(OURO_BUILD_PLATFORM)
             endif()
         endif()
     endif()
-    add_library(ouroboros-platform STATIC ${OURO_PLATFORM_SOURCES})
-    set_target_properties(ouroboros-platform PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    add_library(ouroboros-platform ${OURO_PLATFORM_SOURCES})
+    set_target_properties(ouroboros-platform PROPERTIES
+        POSITION_INDEPENDENT_CODE ON
+        VERSION ${PROJECT_VERSION}
+        SOVERSION ${PROJECT_VERSION_MAJOR})
     target_compile_features(ouroboros-platform PUBLIC c_std_11)
     target_compile_options(ouroboros-platform PRIVATE ${OURO_WARNINGS})
     target_include_directories(ouroboros-platform
         PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+               $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated/include>
                $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
     if(WIN32)
         target_link_libraries(ouroboros-platform PUBLIC bcrypt advapi32)
@@ -387,12 +404,16 @@ if(OURO_BUILD_AUDIT)
         set(OURO_AUDIT_HAVE_WITNESS ON)
     endif()
 
-    add_library(ouroboros-audit STATIC ${OURO_AUDIT_SOURCES})
-    set_target_properties(ouroboros-audit PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    add_library(ouroboros-audit ${OURO_AUDIT_SOURCES})
+    set_target_properties(ouroboros-audit PROPERTIES
+        POSITION_INDEPENDENT_CODE ON
+        VERSION ${PROJECT_VERSION}
+        SOVERSION ${PROJECT_VERSION_MAJOR})
     target_compile_features(ouroboros-audit PUBLIC c_std_11)
     target_compile_options(ouroboros-audit PRIVATE ${OURO_WARNINGS})
     target_include_directories(ouroboros-audit
         PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+               $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated/include>
                $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
     target_link_libraries(ouroboros-audit PUBLIC ouroboros-codec SQLite::SQLite3 Threads::Threads)
     set(OURO_AUDIT_PC_LIBS "-lsqlite3 -lpthread")
@@ -405,10 +426,38 @@ if(OURO_BUILD_AUDIT)
     list(APPEND OURO_PC_FILES ouroboros-audit)
 endif()
 
+# --- Native C D16 OTLP telemetry exporter CLI ---------------------------------
+if(OURO_BUILD_RING AND OURO_BUILD_CONNECTION)
+    add_executable(ouroboros-ring-otlp tools/ouroboros_ring_otlp.c)
+    target_compile_features(ouroboros-ring-otlp PRIVATE c_std_11)
+    target_compile_options(ouroboros-ring-otlp PRIVATE ${OURO_WARNINGS})
+    if(OURO_WITH_NATIVE_TLS)
+        target_compile_definitions(ouroboros-ring-otlp PRIVATE OURO_WITH_NATIVE_TLS=1)
+    endif()
+    target_link_libraries(ouroboros-ring-otlp PRIVATE ouroboros-ring-client ouroboros-connection)
+    install(TARGETS ouroboros-ring-otlp RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
+
 # --- Install & package metadata -----------------------------------------------
+foreach(tgt ${OURO_EXPORT_TARGETS})
+    set_target_properties(${tgt} PROPERTIES
+        VERSION ${PROJECT_VERSION}
+        SOVERSION ${PROJECT_VERSION_MAJOR})
+    target_include_directories(${tgt}
+        PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/generated/include>)
+    if(BUILD_SHARED_LIBS)
+        target_compile_definitions(${tgt}
+            PRIVATE OURO_BUILDING_LIB=1
+            PUBLIC OURO_SHARED_LIB=1)
+    endif()
+endforeach()
 install(TARGETS ${OURO_EXPORT_TARGETS} EXPORT ouroboros-ring-targets
-    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/generated/include/ouroboros/version.h
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/ouroboros)
 install(EXPORT ouroboros-ring-targets NAMESPACE ouroboros::
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/ouroboros-ring)
 configure_package_config_file(cmake/ouroboros-ring-config.cmake.in
@@ -707,16 +756,16 @@ if(BUILD_TESTING)
         set(OURO_TEST_region src/region.c src/region_host.c src/ring.c)
         set(OURO_TEST_arena src/arena.c src/region.c src/ring.c)
         foreach(name host route flow client capture local_attach doorbell runtime
-                     module_embedded_runtime module_client_pool telemetry)
+                     module_embedded_runtime module_client_pool telemetry telemetry_otlp)
             set(OURO_TEST_${name} ${OURO_ALL_SOURCES})
         endforeach()
         foreach(name ring wire endpoint module_protocol layout region arena host route flow client
                      capture local_attach doorbell runtime module_embedded_runtime module_client_pool
-                     telemetry)
+                     telemetry telemetry_otlp)
             add_executable(test_${name} tests/test_${name}.c ${OURO_TEST_${name}})
             target_compile_features(test_${name} PRIVATE c_std_11)
             target_compile_options(test_${name} PRIVATE ${OURO_WARNINGS} ${OURO_TEST_FLAGS})
-            target_include_directories(test_${name} PRIVATE include src tests)
+            target_include_directories(test_${name} PRIVATE include ${CMAKE_CURRENT_BINARY_DIR}/generated/include src tests)
             target_compile_definitions(test_${name} PRIVATE
                 OURO_VECTOR_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../vectors")
             target_link_libraries(test_${name} PRIVATE Threads::Threads)
