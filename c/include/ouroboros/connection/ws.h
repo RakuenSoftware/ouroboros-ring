@@ -34,6 +34,30 @@ int ouro_ws_send(int fd, unsigned char opcode, const char *payload, size_t len);
  *          -1 on error/oversized frame, -2 on timeout or handled ping. */
 int ouro_ws_recv(int fd, char *out, int cap, int timeout_ms);
 
+/* --- Client-side RFC 6455 WebSocket (plain HTTP or TLS) --- */
+
+typedef struct ouro_ws_client ouro_ws_client_t;
+
+/* Connect to base_url (http:// or https://) and perform RFC 6455 Upgrade on path.
+ * bearer_token and ca_bundle_path are optional (may be NULL/empty).
+ * Refuses sending a bearer token over cleartext to a non-loopback host.
+ * Returns a heap handle on 101 Switching Protocols, or NULL on failure. */
+ouro_ws_client_t *ouro_ws_client_open(const char *base_url, const char *path,
+                                      const char *bearer_token, const char *ca_bundle_path,
+                                      int connect_timeout_ms);
+
+/* Send one masked client frame (FIN set). Returns 0 on success, -1 on error. */
+int ouro_ws_client_send(ouro_ws_client_t *client, unsigned char opcode, const char *payload,
+                        size_t len);
+
+/* Read one server frame payload into out (NUL-terminated).
+ * Skips oversized frames and ping/pong control frames.
+ * Returns >0 payload length, 0 on close/EOF/error. */
+int ouro_ws_client_read(ouro_ws_client_t *client, char *out, int cap);
+
+/* Close and free a WebSocket client connection. Safe on NULL. */
+void ouro_ws_client_close(ouro_ws_client_t *client);
+
 #ifdef __cplusplus
 }
 #endif

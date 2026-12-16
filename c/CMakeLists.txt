@@ -232,6 +232,7 @@ if(OURO_BUILD_CONNECTION)
                                                        src/connection/jwt_rsa.c
                                                        src/connection/kek_cache.c
                                                        src/connection/mtls_client.c
+                                                       src/connection/oidc_login.c
                                                        src/connection/pki.c
                                                        src/connection/server_tls.c
                                                        src/connection/witness_signer.c
@@ -277,7 +278,8 @@ if(OURO_BUILD_PLATFORM)
             src/platform/pty.c
             src/platform/runtime_secret.c
             src/platform/secret_store.c
-            src/platform/tcp_forwarder.c)
+            src/platform/tcp_forwarder.c
+            src/platform/thread_pool.c)
         if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
             list(APPEND OURO_PLATFORM_SOURCES
                 src/platform/event.c
@@ -512,6 +514,18 @@ if(BUILD_TESTING)
         endif()
         target_link_libraries(test_connection_v013 PRIVATE ouroboros-connection)
         add_test(NAME connection_v013 COMMAND test_connection_v013)
+
+        add_executable(test_connection_v014 tests/test_connection_v014.c)
+        target_compile_features(test_connection_v014 PRIVATE c_std_11)
+        target_compile_options(test_connection_v014 PRIVATE ${OURO_WARNINGS} ${OURO_TEST_FLAGS})
+        if(UNIX)
+            target_compile_definitions(test_connection_v014 PRIVATE _GNU_SOURCE OURO_TEST_UNIX=1)
+        endif()
+        if(OURO_HAVE_SERVER_TLS)
+            target_compile_definitions(test_connection_v014 PRIVATE OURO_TEST_OPENSSL=1)
+        endif()
+        target_link_libraries(test_connection_v014 PRIVATE ouroboros-connection)
+        add_test(NAME connection_v014 COMMAND test_connection_v014)
     endif()
 
     if(OURO_BUILD_CONNECTION AND OURO_HAVE_CONN_IO)
@@ -591,6 +605,15 @@ if(BUILD_TESTING)
         endif()
         target_link_libraries(test_platform_v013 PRIVATE ouroboros-platform)
         add_test(NAME platform_v013 COMMAND test_platform_v013)
+
+        if(UNIX)
+            add_executable(test_platform_v014 tests/test_platform_v014.c)
+            target_compile_features(test_platform_v014 PRIVATE c_std_11)
+            target_compile_options(test_platform_v014 PRIVATE ${OURO_WARNINGS} ${OURO_TEST_FLAGS})
+            target_compile_definitions(test_platform_v014 PRIVATE _GNU_SOURCE OURO_TEST_UNIX=1)
+            target_link_libraries(test_platform_v014 PRIVATE ouroboros-platform)
+            add_test(NAME platform_v014 COMMAND test_platform_v014)
+        endif()
     endif()
 
     if(OURO_BUILD_AUDIT)
