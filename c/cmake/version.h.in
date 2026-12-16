@@ -1,0 +1,23 @@
+/* ouroboros/version.h — Compile-time and runtime library version constants. */
+#ifndef OUROBOROS_VERSION_H
+#define OUROBOROS_VERSION_H 1
+
+#define OURO_VERSION_MAJOR @PROJECT_VERSION_MAJOR@
+#define OURO_VERSION_MINOR @PROJECT_VERSION_MINOR@
+#define OURO_VERSION_PATCH @PROJECT_VERSION_PATCH@
+#define OURO_VERSION_STRING "@PROJECT_VERSION@"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+static inline const char *ouro_version_string(void)
+{
+   return OURO_VERSION_STRING;
+}
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* OUROBOROS_VERSION_H */
