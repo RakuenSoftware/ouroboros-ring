@@ -5,6 +5,18 @@ and `go/v<VERSION>`, and the pull requests named here carry the full evidence.
 Within 0.x a minor release may break consumers
 ([versions and releases](docs/versions-and-releases.md)).
 
+## 0.16.1 (2026-12-19)
+
+Suppress stderr log spam for bare expected control statuses in the Go module
+runtime. The C libraries, wire, layout, and contract versions are unchanged.
+
+- **Fixed, Go.**
+  - `go/ring` `runHandler` no longer logs `"module stage ... failed with status ...: no detail"`
+    when a handler returns bare `ModuleStatusCancelled` or
+    `ModuleStatusCapabilityAbsent` with an empty detail body (ordinary control
+    flow such as idle long-poll completion or unserved capabilities). Non-empty
+    detail bodies and all failure statuses continue to be logged.
+
 ## 0.16.0 (2026-12-16)
 
 Native C D16 OTLP telemetry exporter, shared-library/version ABI support, and
