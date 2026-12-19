@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"log"
 	"os"
 	"strings"
 	"sync"
@@ -309,5 +310,64 @@ func TestModulePollCeilingValidation(t *testing.T) {
 		if _, err := validateModuleConfig(config); err != nil {
 			t.Fatalf("valid interval %v: %v", interval, err)
 		}
+	}
+}
+
+func TestRunHandlerSuppressesBareExpectedStatuses(t *testing.T) {
+	var buf bytes.Buffer
+	prevOut := log.Writer()
+	prevFlags := log.Flags()
+	log.SetOutput(&buf)
+	log.SetFlags(0)
+	defer func() {
+		log.SetOutput(prevOut)
+		log.SetFlags(prevFlags)
+	}()
+
+	invoke := func(status ModuleStatus, detail []byte) {
+		buf.Reset()
+		done := make(chan moduleResult, 1)
+		work := &moduleWork{
+			eventKind:  7171,
+			invocation: ModuleInvocation{StageID: 3},
+			cancelled:  &cancelFlag{},
+		}
+		runHandler(done, work, func(ModuleInvocation, []byte) ([]byte, ModuleStatus) {
+			return detail, status
+		}, nil)
+		res := <-done
+		if res.status != status {
+			t.Fatalf("status = %d, want %d", res.status, status)
+		}
+	}
+
+	invoke(ModuleStatusCancelled, nil)
+	if buf.Len() != 0 {
+		t.Fatalf("bare Cancelled logged unexpectedly: %q", buf.String())
+	}
+
+	invoke(ModuleStatusCapabilityAbsent, nil)
+	if buf.Len() != 0 {
+		t.Fatalf("bare CapabilityAbsent logged unexpectedly: %q", buf.String())
+	}
+
+	invoke(ModuleStatusCancelled, []byte("stopped early"))
+	if !strings.Contains(buf.String(), "failed with status 2: stopped early") {
+		t.Fatalf("Cancelled with detail log = %q", buf.String())
+	}
+
+	invoke(ModuleStatusCapabilityAbsent, []byte("missing runner"))
+	if !strings.Contains(buf.String(), "failed with status 1: missing runner") {
+		t.Fatalf("CapabilityAbsent with detail log = %q", buf.String())
+	}
+
+	invoke(ModuleStatusInvalidRequest, nil)
+	if !strings.Contains(buf.String(), "failed with status 4: no detail") {
+		t.Fatalf("bare InvalidRequest log = %q", buf.String())
+	}
+
+	invoke(ModuleStatusInternal, nil)
+	if !strings.Contains(buf.String(), "failed with status 5: no detail") {
+		t.Fatalf("bare Internal log = %q", buf.String())
 	}
 }
