@@ -692,6 +692,12 @@ int ouro_socket_listen_loopback(unsigned port, unsigned *bound_port)
        ioctlsocket(fd, FIONBIO, &nonblocking) != 0)
 #else
    socklen_t length = sizeof(addr);
+   if (port != 0)
+   {
+      int reuse = 1;
+      if (setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse)) != 0)
+         goto fail;
+   }
    if (fcntl(fd, F_SETFD, FD_CLOEXEC) != 0 || fcntl(fd, F_SETFL, O_NONBLOCK) != 0)
 #endif
       goto fail;
